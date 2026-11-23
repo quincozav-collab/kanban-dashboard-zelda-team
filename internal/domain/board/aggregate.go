@@ -1,23 +1,23 @@
 package board
 
-type Board struct {
-	ID      string
-	Title   string
-	Columns []Column
+import "errors"
+
+// Error cuando una columna alcanza su límite WIP.
+var ErrWipLimitExceeded = errors.New("WIP limit exceeded for this column")
+
+// Column representa una columna del tablero Kanban.
+type Column struct {
+	ID           string
+	Title        string
+	WipLimit     int
+	CurrentCards int
 }
 
-// MoveCard valida si se puede mover una tarjeta a una columna destino respetando el límite WIP.
-func (b *Board) MoveCard(targetColumnID string) error {
-	for i := range b.Columns {
-		if b.Columns[i].ID == targetColumnID {
-			// Aquí aplicamos la regla de oro del Kanban que exige tu profesor
-			if !b.Columns[i].CanAddCard() {
-				return ErrWipLimitExceeded
-			}
-			// Si pasa la validación, incrementamos temporalmente el contador de la columna
-			b.Columns[i].CurrentCards++
-			return nil
-		}
+// CanAddCard comprueba si todavía se pueden agregar tarjetas.
+func (c *Column) CanAddCard() bool {
+	if c.WipLimit <= 0 {
+		return true
 	}
-	return nil
+
+	return c.CurrentCards < c.WipLimit
 }

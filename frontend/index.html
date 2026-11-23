@@ -1,298 +1,1715 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kanban Dashboard — Zelda Team</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1220">
+  <title>Zelda Team | Kanban Workspace</title>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 20px; }
-    h1 { margin: 0 0 16px; font-size: 1.5rem; }
-    .metrics-bar {
+    :root {
+      color-scheme: dark;
+      --page: #0b1220;
+      --page-soft: #0e1728;
+      --panel: #111d30;
+      --panel-raised: #17253a;
+      --panel-hover: #1c2d45;
+      --line: rgba(151, 173, 204, .14);
+      --line-strong: rgba(151, 173, 204, .23);
+      --text: #edf3fc;
+      --muted: #91a2bc;
+      --muted-2: #71839f;
+      --blue: #78a7ff;
+      --blue-strong: #4f83ed;
+      --blue-soft: rgba(93, 143, 239, .14);
+      --green: #5bc7a0;
+      --amber: #e9b86b;
+      --red: #ef8585;
+      --shadow: 0 18px 50px rgba(0, 0, 0, .22);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 75% -10%, rgba(65, 105, 177, .17), transparent 35%),
+        linear-gradient(145deg, #0b1220 0%, #0d1728 52%, #0b1424 100%);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+    }
+
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+
+    .app-shell {
+      min-height: 100vh;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 12px;
-      margin-bottom: 20px;
+      grid-template-columns: 246px minmax(0, 1fr);
     }
-    .metric-card {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 10px;
-      padding: 14px;
-    }
-    .metric-label { font-size: 0.8rem; color: #94a3b8; }
-    .metric-value { font-size: 1.4rem; font-weight: 700; margin-top: 4px; color: #38bdf8; }
-    .create-form {
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      background: #1e293b;
-      padding: 12px;
-      border-radius: 10px;
-      border: 1px solid #334155;
-      margin-bottom: 20px;
+      flex-direction: column;
+      padding: 25px 17px 18px;
+      border-right: 1px solid var(--line);
+      background: rgba(10, 18, 32, .78);
+      backdrop-filter: blur(16px);
     }
-    .create-form input, .create-form select, .create-form button, .card-actions select, .card-actions button {
-      background: #0f172a;
-      color: #f8fafc;
-      border: 1px solid #475569;
-      border-radius: 6px;
-      padding: 8px 10px;
-      font-size: 0.9rem;
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 2px 9px 29px;
     }
-    button { cursor: pointer; background: #2563eb !important; border-color: #3b82f6 !important; font-weight: 600; }
-    button:hover { background: #1d4ed8 !important; }
-    .alert {
-      padding: 10px 14px;
-      border-radius: 8px;
-      margin-bottom: 16px;
-      display: none;
-      font-size: 0.9rem;
-    }
-    .alert.error { display: block; background: #450a0a; border: 1px solid #dc2626; color: #fecaca; }
-    .alert.ok { display: block; background: #052e16; border: 1px solid #16a34a; color: #bbf7d0; }
-    .board {
+
+    .brand-mark {
+      width: 39px;
+      height: 39px;
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 14px;
-      align-items: start;
+      place-items: center;
+      border: 1px solid rgba(126, 169, 255, .4);
+      border-radius: 12px;
+      background: linear-gradient(145deg, #315a9e, #203b6b);
+      color: white;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      box-shadow: 0 8px 22px rgba(48, 94, 164, .25);
     }
-    .column {
-      background: #1e293b;
-      border: 1px solid #334155;
+
+    .brand-name { font-size: 14px; font-weight: 750; }
+    .brand-caption { margin-top: 3px; color: var(--muted-2); font-size: 11px; }
+
+    .side-label {
+      padding: 0 11px 9px;
+      color: #657894;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    .nav { display: grid; gap: 6px; }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 43px;
+      padding: 0 12px;
+      color: var(--muted);
+      text-decoration: none;
+      border: 1px solid transparent;
       border-radius: 10px;
-      padding: 12px;
+      transition: .18s ease;
     }
-    .col-header {
+
+    .nav-link:hover {
+      background: rgba(119, 157, 216, .07);
+      color: var(--text);
+    }
+
+    .nav-link.active {
+      color: #dce9ff;
+      background: var(--blue-soft);
+      border-color: rgba(117, 163, 255, .16);
+    }
+
+    .nav-symbol {
+      width: 18px;
+      text-align: center;
+      color: #8ca9d7;
+      font-size: 16px;
+    }
+
+    .sidebar-spacer { flex: 1; }
+
+    .workspace-card {
+      margin: 15px 3px 14px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: rgba(22, 36, 57, .7);
+    }
+
+    .workspace-card-label {
+      color: var(--muted-2);
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .workspace-card-title {
+      margin-top: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .workspace-card-subtitle {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .connection {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 10px 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .connection-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 0 4px rgba(91, 199, 160, .1);
+    }
+
+    .connection.offline .connection-dot {
+      background: var(--red);
+      box-shadow: 0 0 0 4px rgba(239, 133, 133, .1);
+    }
+
+    .main {
+      min-width: 0;
+      padding: 27px clamp(20px, 3vw, 46px) 50px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--muted-2);
+      font-size: 12px;
+    }
+
+    .breadcrumb strong { color: #c8d5e8; font-weight: 600; }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .date-label { color: var(--muted); font-size: 12px; }
+
+    .avatar {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(140, 170, 217, .28);
+      border-radius: 50%;
+      background: #203657;
+      color: #dbe8ff;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .page-heading {
       display: flex;
       justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      margin-bottom: 25px;
+    }
+
+    .eyebrow {
+      margin-bottom: 9px;
+      color: var(--blue);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(25px, 3vw, 34px);
+      line-height: 1.15;
+      letter-spacing: -.04em;
+      font-weight: 760;
+    }
+
+    .page-description {
+      margin: 9px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .heading-meta {
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      gap: 9px;
+    }
+
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: rgba(22, 36, 57, .65);
+      color: #c4d1e5;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .meta-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 13px;
+      margin-bottom: 27px;
+    }
+
+    .metric-card {
+      position: relative;
+      overflow: hidden;
+      min-height: 118px;
+      padding: 17px 18px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(23, 37, 59, .96), rgba(17, 29, 48, .96));
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .09);
+    }
+
+    .metric-card::after {
+      content: "";
+      position: absolute;
+      right: -24px;
+      top: -33px;
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      background: var(--metric-glow, rgba(104, 153, 239, .09));
+    }
+
+    .metric-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .metric-index {
+      color: #6f86a8;
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .08em;
+    }
+
+    .metric-value {
+      margin-top: 15px;
+      font-size: 27px;
+      line-height: 1;
+      font-weight: 760;
+      letter-spacing: -.04em;
+      color: #edf4ff;
+    }
+
+    .metric-note {
+      margin-top: 7px;
+      color: var(--muted-2);
+      font-size: 10px;
+    }
+
+    .metric-card.accent-blue { --metric-glow: rgba(91, 145, 239, .15); }
+    .metric-card.accent-green { --metric-glow: rgba(69, 191, 149, .12); }
+    .metric-card.accent-amber { --metric-glow: rgba(225, 173, 91, .12); }
+
+    .section-heading {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+      margin: 8px 0 14px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 720;
+      letter-spacing: -.02em;
+    }
+
+    .section-subtitle {
+      margin: 5px 0 0;
+      color: var(--muted-2);
+      font-size: 11px;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .search-wrap {
+      position: relative;
+      width: min(265px, 30vw);
+    }
+
+    .search-wrap input {
+      width: 100%;
+      height: 39px;
+      padding: 0 13px 0 36px;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: rgba(15, 27, 45, .9);
+      color: var(--text);
+      font-size: 12px;
+      transition: .18s ease;
+    }
+
+    .search-wrap input::placeholder { color: #6f829e; }
+
+    .search-wrap input:focus {
+      border-color: rgba(120, 167, 255, .65);
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(92, 145, 239, .12);
+    }
+
+    .search-symbol {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #8295b2;
+      font-size: 15px;
+      pointer-events: none;
+    }
+
+    .btn {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      min-height: 39px;
+      padding: 0 14px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 700;
+      transition: .18s ease;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #5c91f0, #4779d9);
+      border-color: rgba(149, 186, 255, .35);
+      color: white;
+      box-shadow: 0 6px 17px rgba(57, 111, 216, .2);
+    }
+
+    .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+    .btn-secondary {
+      background: rgba(25, 40, 62, .86);
+      border-color: var(--line-strong);
+      color: #d4dfef;
+    }
+
+    .btn-secondary:hover { background: var(--panel-hover); }
+
+    .btn-quiet {
+      background: transparent;
+      border-color: var(--line);
+      color: var(--muted);
+    }
+
+    .btn-quiet:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, .04);
+    }
+
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    .notice {
+      display: none;
+      margin: 0 0 15px;
+      padding: 11px 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .notice.visible { display: block; }
+    .notice.success { color: #bcebd9; background: rgba(20, 83, 62, .23); border-color: rgba(91, 199, 160, .28); }
+    .notice.error { color: #ffd0d0; background: rgba(112, 38, 45, .24); border-color: rgba(239, 133, 133, .3); }
+
+    .board-wrap { overflow-x: auto; padding-bottom: 8px; }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(245px, 1fr));
+      align-items: start;
+      gap: 13px;
+      min-width: 1010px;
+    }
+
+    .column {
+      min-width: 0;
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(20, 33, 53, .96), rgba(15, 27, 45, .93));
+      box-shadow: 0 10px 27px rgba(0, 0, 0, .1);
+    }
+
+    .column-head { padding: 2px 2px 12px; border-bottom: 1px solid var(--line); }
+
+    .column-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .column-title-group {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      gap: 9px;
+    }
+
+    .column-marker {
+      width: 8px;
+      height: 8px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: var(--column-color, var(--blue));
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--column-color, var(--blue)) 14%, transparent);
+    }
+
+    .column-title {
+      margin: 0;
+      overflow: hidden;
+      color: #e8f0fc;
+      font-size: 13px;
+      font-weight: 750;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .column-count {
+      flex: 0 0 auto;
+      padding: 5px 8px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, .035);
+      color: #c3d2e8;
+      font-size: 10px;
+    }
+
+    .column-wip {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 11px;
+      color: var(--muted-2);
+      font-size: 10px;
+    }
+
+    .column-wip span:last-child { color: #b8c8df; font-weight: 650; }
+
+    .wip-track {
+      height: 4px;
+      margin-top: 9px;
+      overflow: hidden;
+      border-radius: 20px;
+      background: #26364f;
+    }
+
+    .wip-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #6394ed, #69c4d6);
+      transition: width .2s ease;
+    }
+
+    .wip-fill.full { background: var(--red); }
+
+    .cards-list { display: grid; gap: 10px; padding-top: 12px; }
+
+    .task-card {
+      padding: 12px;
+      border: 1px solid rgba(151, 173, 204, .13);
+      border-radius: 11px;
+      background: linear-gradient(145deg, #1a2a42, #16243a);
+      transition: .17s ease;
+    }
+
+    .task-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(120, 167, 255, .35);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, .16);
+    }
+
+    .task-card-top {
+      display: flex;
+      flex-direction: row-reverse;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       margin-bottom: 10px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid #334155;
     }
-    .wip-badge {
-      font-size: 0.8rem;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: #334155;
-      color: #e2e8f0;
+
+    .task-id { color: #7187a7; font-size: 10px; font-weight: 600; }
+
+    .priority {
+      padding: 4px 7px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      font-size: 9px;
+      font-weight: 750;
+      letter-spacing: .04em;
+      text-transform: uppercase;
     }
-    .wip-badge.full { background: #7f1d1d; color: #fecaca; }
-    .card {
-      background: #0f172a;
-      border: 1px solid #334155;
+
+    .priority.alta { color: #ffb7bd; background: rgba(239, 133, 133, .12); border-color: rgba(239, 133, 133, .19); }
+    .priority.media { color: #f0cb91; background: rgba(233, 184, 107, .12); border-color: rgba(233, 184, 107, .19); }
+    .priority.baja { color: #a3e0ca; background: rgba(91, 199, 160, .11); border-color: rgba(91, 199, 160, .18); }
+    .priority.other { color: #c2d3ec; background: rgba(120, 167, 255, .1); border-color: rgba(120, 167, 255, .18); }
+
+    .task-title {
+      margin: 0;
+      color: #eef4ff;
+      font-size: 13px;
+      line-height: 1.45;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+
+    .task-description {
+      margin: 7px 0 11px;
+      color: #9aabc3;
+      font-size: 11px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+
+    .task-divider { margin-top: 12px; border-top: 1px solid rgba(151, 173, 204, .1); }
+
+    .task-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 0;
+      color: #71839e;
+      font-size: 10px;
+    }
+
+    .move-controls {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+
+    .move-controls select {
+      flex: 1;
+      min-width: 0;
+      height: 31px;
+      padding: 0 8px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #101c2e;
+      color: #cbd8eb;
+      font-size: 10px;
+    }
+
+    .move-controls button {
+      min-height: 31px;
+      padding: 0 10px;
+      border: 1px solid rgba(120, 167, 255, .25);
+      border-radius: 7px;
+      background: rgba(93, 143, 239, .14);
+      color: #dce8fb;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .move-controls button:hover { background: rgba(93, 143, 239, .24); }
+    .move-controls button:disabled { opacity: .4; cursor: not-allowed; }
+
+    .empty-state {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      min-height: 125px;
+      padding: 22px 10px;
+      border: 1px dashed rgba(151, 173, 204, .15);
+      border-radius: 10px;
+      color: var(--muted-2);
+      text-align: center;
+    }
+
+    .empty-line {
+      width: 25px;
+      height: 3px;
+      border-radius: 10px;
+      background: #344761;
+    }
+
+    .empty-state p {
+      margin: 0;
+      font-size: 10px;
+      line-height: 1.5;
+    }
+
+    .board-empty {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      grid-column: 1 / -1;
+      min-height: 190px;
+      padding: 35px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 13px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .board-empty strong { color: #dbe6f6; font-size: 13px; }
+    .board-empty span { font-size: 11px; }
+
+    .footer-note {
+      margin-top: 16px;
+      color: #687b98;
+      font-size: 10px;
+    }
+
+    dialog {
+      width: min(520px, calc(100% - 28px));
+      max-height: calc(100% - 30px);
+      padding: 0;
+      overflow: auto;
+      border: 1px solid rgba(151, 173, 204, .22);
+      border-radius: 16px;
+      background: #142239;
+      color: var(--text);
+      box-shadow: 0 28px 90px rgba(0, 0, 0, .55);
+    }
+
+    dialog::backdrop { background: rgba(3, 8, 17, .72); backdrop-filter: blur(4px); }
+
+    .dialog-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      padding: 22px 23px 17px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .dialog-head h2 { margin: 0; font-size: 17px; font-weight: 750; }
+    .dialog-head p { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+    .close-btn {
+      width: 32px;
+      height: 32px;
+      border: 1px solid var(--line);
       border-radius: 8px;
-      padding: 10px;
-      margin-bottom: 10px;
+      background: rgba(255, 255, 255, .035);
+      color: #c8d6e9;
+      font-size: 19px;
     }
-    .card-title { font-weight: 600; margin-bottom: 4px; }
-    .card-desc { font-size: 0.85rem; color: #94a3b8; margin-bottom: 8px; }
-    .card-meta { font-size: 0.75rem; color: #64748b; margin-bottom: 8px; }
-    .card-actions { display: flex; gap: 6px; }
-    .card-actions select { flex: 1; padding: 5px; font-size: 0.8rem; }
-    .card-actions button { padding: 5px 10px; font-size: 0.8rem; }
+
+    .dialog-form { padding: 19px 23px 22px; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px 12px; }
+
+    .field { display: grid; gap: 7px; min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+
+    .field label {
+      color: #b4c2d8;
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+    }
+
+    .field input, .field select, .field textarea {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: #0d192b;
+      color: var(--text);
+      outline: none;
+    }
+
+    .field input, .field select { height: 40px; padding: 0 11px; }
+    .field textarea { min-height: 90px; padding: 11px; resize: vertical; }
+    .field input::placeholder, .field textarea::placeholder { color: #667b98; }
+
+    .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: rgba(120, 167, 255, .65);
+      box-shadow: 0 0 0 3px rgba(92, 145, 239, .1);
+    }
+
+    .field-help { color: var(--muted-2); font-size: 10px; line-height: 1.45; }
+
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 9px;
+      margin-top: 21px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    @media (max-width: 1250px) {
+      .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 900px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar {
+        position: relative;
+        height: auto;
+        padding: 13px 17px;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand { padding: 0 5px; }
+      .side-label, .nav, .sidebar-spacer, .workspace-card { display: none; }
+      .connection { padding: 10px 5px 0; }
+      .main { padding-top: 21px; }
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .page-heading { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media (max-width: 620px) {
+      .main { padding: 17px 13px 35px; }
+      .topbar { margin-bottom: 23px; }
+      .date-label { display: none; }
+      .heading-meta { width: 100%; }
+      .metrics-grid { gap: 9px; }
+      .metric-card { min-height: 104px; padding: 13px; }
+      .metric-value { font-size: 23px; }
+      .section-heading { align-items: flex-start; flex-direction: column; }
+      .toolbar { width: 100%; }
+      .search-wrap { flex: 1; width: auto; }
+    }
+
+    @media (max-width: 480px) {
+      .topbar { align-items: flex-start; }
+      .date-label { display: none; }
+      .metrics-grid { gap: 8px; }
+      .metric-card { min-height: 105px; padding: 13px; }
+      .metric-value { font-size: 23px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .field.full { grid-column: auto; }
+      .dialog-head, .dialog-form { padding-left: 17px; padding-right: 17px; }
+      .toolbar { flex-wrap: wrap; }
+      .toolbar .btn { flex: 0 0 auto; }
+    }
   </style>
 </head>
-<body>
-  <h1>Tablero Kanban — Zelda Team</h1>
 
-  <div class="metrics-bar" id="metricsBar">
-    <div class="metric-card"><div class="metric-label">Tarjetas completadas</div><div class="metric-value" id="mCompleted">0</div></div>
-    <div class="metric-card"><div class="metric-label">Avg Lead Time (h)</div><div class="metric-value" id="mLead">0.00</div></div>
-    <div class="metric-card"><div class="metric-label">Avg Cycle Time (h)</div><div class="metric-value" id="mCycle">0.00</div></div>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">ZT</div>
+        <div>
+          <div class="brand-name">Zelda Team</div>
+          <div class="brand-caption">Project workspace</div>
+        </div>
+      </div>
+
+      <div class="side-label">Workspace</div>
+
+      <nav class="nav" aria-label="Navegación principal">
+        <a class="nav-link" href="#summary">
+          <span class="nav-symbol">▦</span>
+          <span>Resumen</span>
+        </a>
+        <a class="nav-link active" href="#board">
+          <span class="nav-symbol">▤</span>
+          <span>Tablero Kanban</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="workspace-card">
+        <div class="workspace-card-label">Proyecto actual</div>
+        <div class="workspace-card-title" id="sidebarBoardName">Zelda Team</div>
+        <div class="workspace-card-subtitle">
+          Organización del trabajo, seguimiento de tareas y control de capacidad.
+        </div>
+      </div>
+
+      <div class="connection" id="connectionStatus">
+        <span class="connection-dot"></span>
+        <span id="connectionText">Conectando con la API</span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumb">
+          <span>Workspace</span>
+          <span>/</span>
+          <strong>Tablero</strong>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="date-label" id="currentDate"></span>
+          <div class="avatar" aria-label="Zelda Team">ZT</div>
+        </div>
+      </header>
+
+      <section id="summary">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">Project management</div>
+            <h1>Tablero de trabajo</h1>
+            <p class="page-description">
+              Visualiza el avance del equipo, administra las tareas y controla los límites de trabajo en curso.
+            </p>
+          </div>
+
+          <div class="heading-meta">
+            <span class="meta-pill">
+              <span class="meta-dot"></span>
+              <span>Entorno conectado</span>
+            </span>
+            <span class="meta-pill" id="boardMetaName">Proyecto: Zelda Team</span>
+          </div>
+        </div>
+
+        <div class="metrics-grid" id="metricsBar">
+          <article class="metric-card accent-blue">
+            <div class="metric-top">
+              <span>Tarjetas totales</span>
+              <span class="metric-index">01</span>
+            </div>
+            <div class="metric-value" id="mTotal">0</div>
+            <div class="metric-note">Tareas registradas en el tablero</div>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-top">
+              <span>En curso</span>
+              <span class="metric-index">02</span>
+            </div>
+            <div class="metric-value" id="mActive">0</div>
+            <div class="metric-note">Tareas fuera de la columna final</div>
+          </article>
+
+          <article class="metric-card accent-green">
+            <div class="metric-top">
+              <span>Completadas</span>
+              <span class="metric-index">03</span>
+            </div>
+            <div class="metric-value" id="mCompleted">0</div>
+            <div class="metric-note">Tareas en la etapa Hecho</div>
+          </article>
+
+          <article class="metric-card accent-amber">
+            <div class="metric-top">
+              <span>Lead Time promedio</span>
+              <span class="metric-index">04</span>
+            </div>
+            <div class="metric-value" id="mLead">—</div>
+            <div class="metric-note">Requiere registro de fechas</div>
+          </article>
+
+          <article class="metric-card">
+            <div class="metric-top">
+              <span>Cycle Time promedio</span>
+              <span class="metric-index">05</span>
+            </div>
+            <div class="metric-value" id="mCycle">—</div>
+            <div class="metric-note">Requiere registro de fechas</div>
+          </article>
+        </div>
+      </section>
+
+      <div id="alertBox" class="notice" role="status" aria-live="polite"></div>
+
+      <section id="board">
+        <div class="section-heading">
+          <div>
+            <h2 class="section-title">Flujo de trabajo</h2>
+            <p class="section-subtitle" id="boardSummary">
+              Distribución de tareas por etapa y capacidad WIP.
+            </p>
+          </div>
+
+          <div class="toolbar">
+            <label class="search-wrap">
+              <span class="search-symbol">⌕</span>
+              <input
+                id="searchInput"
+                type="search"
+                placeholder="Buscar tareas..."
+                aria-label="Buscar tareas"
+              >
+            </label>
+
+            <button class="btn btn-secondary" id="refreshButton" type="button">
+              Actualizar
+            </button>
+
+            <button class="btn btn-primary" id="openCreateDialog" type="button">
+              <span aria-hidden="true">+</span>
+              Nueva tarjeta
+            </button>
+          </div>
+        </div>
+
+        <div class="board-wrap">
+          <div class="board" id="boardContainer" aria-live="polite">
+            <div class="board-empty">
+              <strong>Cargando tablero</strong>
+              <span>Estamos recuperando la información del proyecto.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-note">Los límites WIP se aplican desde el servidor.</div>
+      </section>
+    </main>
   </div>
 
-  <div id="alertBox" class="alert"></div>
+  <dialog id="cardDialog" aria-labelledby="dialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h2 id="dialogTitle">Crear nueva tarjeta</h2>
+        <p>Registra una tarea y asígnala a una etapa del flujo de trabajo.</p>
+      </div>
+      <button class="close-btn" id="closeDialog" type="button" aria-label="Cerrar">×</button>
+    </div>
 
-  <form class="create-form" id="createCardForm">
-    <input type="text" id="cardId" placeholder="ID (ej. card-6)" required />
-    <input type="text" id="cardTitle" placeholder="Título de la tarjeta" required />
-    <input type="text" id="cardDesc" placeholder="Descripción" />
-    <select id="cardPriority">
-      <option value="Alta">Alta</option>
-      <option value="Media" selected>Media</option>
-      <option value="Baja">Baja</option>
-    </select>
-    <select id="cardCol">
-      <option value="col-1">col-1 (Backlog)</option>
-      <option value="col-2">col-2 (En progreso)</option>
-      <option value="col-3">col-3 (Revisión / Done)</option>
-      <option value="col-4">col-4 (Hecho)</option>
-    </select>
-    <button type="submit">Crear tarjeta</button>
-  </form>
+    <form class="dialog-form" id="createCardForm">
+      <div class="form-grid">
+        <div class="field">
+          <label for="cardId">Identificador</label>
+          <input
+            id="cardId"
+            type="text"
+            placeholder="Ej. card-001"
+            maxlength="36"
+            required
+          >
+          <span class="field-help">Debe ser único dentro del sistema.</span>
+        </div>
 
-  <div class="board" id="boardContainer"></div>
+        <div class="field">
+          <label for="cardPriority">Prioridad</label>
+          <select id="cardPriority">
+            <option value="Alta">Alta</option>
+            <option value="Media" selected>Media</option>
+            <option value="Baja">Baja</option>
+          </select>
+        </div>
+
+        <div class="field full">
+          <label for="cardTitle">Título de la tarea</label>
+          <input
+            id="cardTitle"
+            type="text"
+            placeholder="Describe brevemente el trabajo"
+            maxlength="255"
+            required
+          >
+        </div>
+
+        <div class="field full">
+          <label for="cardDesc">Descripción</label>
+          <textarea
+            id="cardDesc"
+            placeholder="Agrega contexto, alcance o criterios de aceptación..."
+          ></textarea>
+        </div>
+
+        <div class="field full">
+          <label for="cardCol">Columna inicial</label>
+          <select id="cardCol" required></select>
+          <span class="field-help" id="wipHelp">
+            La capacidad de la columna se validará al guardar.
+          </span>
+        </div>
+      </div>
+
+      <div class="dialog-actions">
+        <button class="btn btn-quiet" id="cancelCreate" type="button">Cancelar</button>
+        <button class="btn btn-primary" id="submitCardButton" type="submit">Crear tarjeta</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
-    const API = "http://localhost:8080";
+    const API = window.location.origin;
+
+    let boardData = null;
     let columnsData = [];
     let cardsData = [];
+    let metricsData = {};
 
-    function showAlert(msg, type = "ok") {
-      const box = document.getElementById("alertBox");
-      box.textContent = msg;
-      box.className = `alert ${type}`;
+    const $ = (id) => document.getElementById(id);
+
+    const getValue = (obj, lowerName, upperName) =>
+      obj?.[lowerName] ?? obj?.[upperName] ?? null;
+
+    const getColumnId = (column) =>
+      String(getValue(column, "id", "ID") ?? "");
+
+    const getColumnTitle = (column) =>
+      String(getValue(column, "title", "Title") ?? getColumnId(column));
+
+    const getWipLimit = (column) =>
+      Number(getValue(column, "wip_limit", "WipLimit") ?? 0);
+
+    const getCardId = (card) =>
+      String(getValue(card, "id", "ID") ?? "");
+
+    const getCardColumnId = (card) =>
+      String(getValue(card, "column_id", "ColumnID") ?? "");
+
+    const getCardTitle = (card) =>
+      String(getValue(card, "title", "Title") ?? getCardId(card));
+
+    const getCardDescription = (card) =>
+      String(getValue(card, "description", "Description") ?? "");
+
+    const getCardPriority = (card) =>
+      String(getValue(card, "priority", "Priority") ?? "Media");
+
+    function showNotice(message, type = "success") {
+      const box = $("alertBox");
+      box.textContent = message;
+      box.className = `notice visible ${type}`;
     }
 
-    async function parseError(res) {
+    function clearNotice() {
+      const box = $("alertBox");
+      box.textContent = "";
+      box.className = "notice";
+    }
+
+    async function readError(response) {
+      const body = await response.text();
+
       try {
-        const data = await res.json();
-        return data.error || data.message || `Error HTTP ${res.status}`;
+        const data = JSON.parse(body);
+        return data.error || data.message || `Error HTTP ${response.status}`;
       } catch {
-        return (await res.text()) || `Error HTTP ${res.status}`;
+        return body || `Error HTTP ${response.status}`;
       }
     }
 
-    function extractColumns(bJson) {
-      if (!bJson) return [];
-      const firstBoard = Array.isArray(bJson) ? bJson[0] : (bJson.boards?.[0] || bJson);
-      const cols = firstBoard?.columns || firstBoard?.Columns || (Array.isArray(bJson) ? bJson : []);
-      const validCols = cols.filter(c => c && (c.wip_limit !== undefined || c.WIPLimit !== undefined || c.name || c.Name));
-      return validCols.length ? validCols : [];
+    function setConnection(connected) {
+      const element = $("connectionStatus");
+      element.classList.toggle("offline", !connected);
+
+      $("connectionText").textContent = connected
+        ? "API conectada"
+        : "Sin conexión con la API";
     }
 
-    function extractCards(cJson) {
-      if (!cJson) return [];
-      if (Array.isArray(cJson)) return cJson;
-      return cJson.cards || cJson.Cards || [];
+    function getBoardList(data) {
+      if (Array.isArray(data)) return data;
+      if (Array.isArray(data?.boards)) return data.boards;
+      if (Array.isArray(data?.Boards)) return data.Boards;
+      return data ? [data] : [];
     }
 
-    async function loadMetrics() {
-      const res = await fetch(`${API}/metrics`);
-      if (!res.ok) return;
-      const m = await res.json();
-      document.getElementById("mCompleted").textContent = m.completed_cards ?? 0;
-      document.getElementById("mLead").textContent = Number(m.avg_lead_time_hours ?? 0).toFixed(2);
-      document.getElementById("mCycle").textContent = Number(m.avg_cycle_time_hours ?? 0).toFixed(2);
+    function getCardsList(data) {
+      if (Array.isArray(data)) return data;
+      return data?.cards || data?.Cards || [];
     }
 
     async function loadBoard() {
-      const [boardsRes, cardsRes] = await Promise.all([
-        fetch(`${API}/boards`),
-        fetch(`${API}/cards`)
-      ]);
+      const refreshButton = $("refreshButton");
 
-      if (boardsRes.ok) {
-        const bJson = await boardsRes.json();
-        columnsData = extractColumns(bJson);
+      refreshButton.disabled = true;
+      refreshButton.textContent = "Actualizando...";
+
+      try {
+        const [boardsResponse, cardsResponse, metricsResponse] = await Promise.all([
+          fetch(`${API}/boards`, {
+            headers: { "Accept": "application/json" }
+          }),
+          fetch(`${API}/cards`, {
+            headers: { "Accept": "application/json" }
+          }),
+          fetch(`${API}/metrics`, {
+            headers: { "Accept": "application/json" }
+          })
+        ]);
+
+        if (!boardsResponse.ok) {
+          throw new Error(await readError(boardsResponse));
+        }
+
+        if (!cardsResponse.ok) {
+          throw new Error(await readError(cardsResponse));
+        }
+
+        const boardsJson = await boardsResponse.json();
+        const cardsJson = await cardsResponse.json();
+
+        metricsData = metricsResponse.ok
+          ? await metricsResponse.json()
+          : {};
+
+        const boards = getBoardList(boardsJson);
+
+        boardData = boards[0] || null;
+
+        columnsData = getValue(boardData, "columns", "Columns") || [];
+        cardsData = getCardsList(cardsJson);
+
+        const title = getValue(boardData, "title", "Title") || "Zelda Team";
+
+        $("sidebarBoardName").textContent = title;
+        $("boardMetaName").textContent = `Proyecto: ${title}`;
+        $("boardSummary").textContent =
+          `${columnsData.length} etapas del flujo · ${cardsData.length} tarjetas registradas`;
+
+        renderMetrics();
+        renderBoard();
+        populateColumnSelect();
+        setConnection(true);
+
+      } catch (error) {
+        setConnection(false);
+        showNotice(`No fue posible cargar el tablero: ${error.message}`, "error");
+
+        $("boardContainer").replaceChildren();
+
+        const empty = document.createElement("div");
+        empty.className = "board-empty";
+
+        const title = document.createElement("strong");
+        title.textContent = "No se pudo cargar el tablero";
+
+        const detail = document.createElement("span");
+        detail.textContent =
+          "Verifica que la API esté ejecutándose y vuelve a actualizar.";
+
+        empty.append(title, detail);
+        $("boardContainer").appendChild(empty);
+
+      } finally {
+        refreshButton.disabled = false;
+        refreshButton.textContent = "Actualizar";
+      }
+    }
+
+    function isDoneColumn(column) {
+      const title = getColumnTitle(column).toLocaleLowerCase("es");
+      return /hecho|completad|finalizad|done/.test(title);
+    }
+
+    function renderMetrics() {
+      const total = cardsData.length;
+
+      const doneColumns = columnsData
+        .filter(isDoneColumn)
+        .map(getColumnId);
+
+      const completed = cardsData.filter(card =>
+        doneColumns.includes(getCardColumnId(card))
+      ).length;
+
+      const active = Math.max(0, total - completed);
+
+      $("mTotal").textContent = total;
+      $("mActive").textContent = active;
+      $("mCompleted").textContent = completed;
+
+      const lead = Number(
+        getValue(metricsData, "avg_lead_time_hours", "AvgLeadTimeHours") ?? 0
+      );
+
+      const cycle = Number(
+        getValue(metricsData, "avg_cycle_time_hours", "AvgCycleTimeHours") ?? 0
+      );
+
+      $("mLead").textContent = lead > 0 ? `${lead.toFixed(1)} h` : "Sin datos";
+      $("mCycle").textContent = cycle > 0 ? `${cycle.toFixed(1)} h` : "Sin datos";
+    }
+
+    function createEmptyState(message) {
+      const state = document.createElement("div");
+      state.className = "empty-state";
+
+      const line = document.createElement("div");
+      line.className = "empty-line";
+
+      const text = document.createElement("p");
+      text.textContent = message;
+
+      state.append(line, text);
+      return state;
+    }
+
+    function createMoveSelect(card, currentColumnId) {
+      const controls = document.createElement("div");
+      controls.className = "move-controls";
+
+      const select = document.createElement("select");
+      select.setAttribute(
+        "aria-label",
+        `Mover tarjeta ${getCardId(card)} a otra columna`
+      );
+
+      columnsData.forEach(column => {
+        const option = document.createElement("option");
+
+        option.value = getColumnId(column);
+        option.textContent = getColumnTitle(column);
+        option.selected = option.value === currentColumnId;
+
+        select.appendChild(option);
+      });
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Mover";
+      button.disabled = columnsData.length < 2;
+
+      select.addEventListener("change", () => {
+        button.disabled = select.value === currentColumnId;
+      });
+
+      button.addEventListener("click", () => {
+        moveCard(getCardId(card), select.value, button);
+      });
+
+      controls.append(select, button);
+
+      return controls;
+    }
+
+    function createTaskCard(card, currentColumnId) {
+      const element = document.createElement("article");
+      element.className = "task-card";
+
+      const top = document.createElement("div");
+      top.className = "task-card-top";
+
+      const priority = document.createElement("span");
+      const normalizedPriority = getCardPriority(card).toLocaleLowerCase("es");
+
+      priority.className = `priority ${
+        ["alta", "media", "baja"].includes(normalizedPriority)
+          ? normalizedPriority
+          : "other"
+      }`;
+
+      priority.textContent = getCardPriority(card);
+
+      const id = document.createElement("span");
+      id.className = "task-id";
+      id.textContent = getCardId(card);
+
+      top.append(priority, id);
+
+      const title = document.createElement("h3");
+      title.className = "task-title";
+      title.textContent = getCardTitle(card);
+
+      const description = document.createElement("p");
+      description.className = "task-description";
+      description.textContent = getCardDescription(card);
+      description.hidden = !description.textContent;
+
+      const divider = document.createElement("div");
+      divider.className = "task-divider";
+
+      const footer = document.createElement("div");
+      footer.className = "task-footer";
+
+      const date = document.createElement("span");
+      date.className = "task-date";
+
+      const createdAt = getValue(card, "created_at", "CreatedAt");
+
+      if (createdAt) {
+        const parsed = new Date(createdAt);
+
+        date.textContent = Number.isNaN(parsed.getTime())
+          ? "Registrada"
+          : `Creada ${parsed.toLocaleDateString("es-MX")}`;
+      } else {
+        date.textContent = "Tarea del proyecto";
       }
 
-      if (cardsRes.ok) {
-        const cJson = await cardsRes.json();
-        cardsData = extractCards(cJson);
-      }
+      footer.appendChild(date);
 
-      renderBoard();
-      await loadMetrics();
+      element.append(
+        top,
+        title,
+        description,
+        divider,
+        footer,
+        createMoveSelect(card, currentColumnId)
+      );
+
+      return element;
     }
 
     function renderBoard() {
-      const container = document.getElementById("boardContainer");
-      container.innerHTML = "";
+      const container = $("boardContainer");
+      container.replaceChildren();
 
-      const cols = columnsData.length ? columnsData : [
-        { id: "col-1", name: "col-1", wip_limit: 3 },
-        { id: "col-2", name: "col-2", wip_limit: 2 },
-        { id: "col-3", name: "col-3", wip_limit: 2 },
-        { id: "col-4", name: "col-4", wip_limit: 0 }
+      if (!columnsData.length) {
+        const empty = document.createElement("div");
+        empty.className = "board-empty";
+
+        const title = document.createElement("strong");
+        title.textContent = "Este tablero todavía no tiene columnas";
+
+        const detail = document.createElement("span");
+        detail.textContent = "Verifica la configuración inicial del proyecto.";
+
+        empty.append(title, detail);
+        container.appendChild(empty);
+        return;
+      }
+
+      const search = $("searchInput")
+        .value
+        .trim()
+        .toLocaleLowerCase("es");
+
+      const palette = [
+        "#79a5f4",
+        "#d9ae68",
+        "#9c8be5",
+        "#5bc7a0",
+        "#d78b9f"
       ];
 
-      cols.forEach(col => {
-        const colId = col.id || col.ID;
-        const colName = col.name || col.Name || colId;
-        const wipLimit = col.wip_limit ?? col.WIPLimit ?? 0;
-        const colCards = cardsData.filter(c => (c.column_id || c.ColumnID) === colId);
-        const isFull = wipLimit > 0 && colCards.length >= wipLimit;
+      columnsData.forEach((column, index) => {
+        const columnId = getColumnId(column);
+        const title = getColumnTitle(column);
+        const limit = getWipLimit(column);
 
-        const colEl = document.createElement("div");
-        colEl.className = "column";
-        colEl.innerHTML = `
-          <div class="col-header">
-            <strong>${colName}</strong>
-            <span class="wip-badge ${isFull ? "full" : ""}">
-              WIP: ${colCards.length}${wipLimit > 0 ? `/${wipLimit}` : ""}
-            </span>
-          </div>
-          <div class="cards-list"></div>
-        `;
+        const allColumnCards = cardsData.filter(
+          card => getCardColumnId(card) === columnId
+        );
 
-        const listEl = colEl.querySelector(".cards-list");
-        colCards.forEach(card => {
-          const cardId = card.id || card.ID;
-          const title = card.title || card.Title || cardId;
-          const desc = card.description || card.Description || "";
-          const priority = card.priority || card.Priority || "Media";
+        const filteredCards = allColumnCards.filter(card => {
+          if (!search) return true;
 
-          const optionsHtml = cols.map(target => {
-            const tId = target.id || target.ID;
-            const selected = tId === colId ? "selected" : "";
-            return `<option value="${tId}" ${selected}>${tId}</option>`;
-          }).join("");
+          const searchable = (
+            `${getCardId(card)} ${getCardTitle(card)} ` +
+            `${getCardDescription(card)} ${getCardPriority(card)}`
+          ).toLocaleLowerCase("es");
 
-          const cardEl = document.createElement("div");
-          cardEl.className = "card";
-          cardEl.innerHTML = `
-            <div class="card-title">${title}</div>
-            <div class="card-desc">${desc}</div>
-            <div class="card-meta">ID: ${cardId} · Prioridad: ${priority}</div>
-            <div class="card-actions">
-              <select id="move-select-${cardId}">${optionsHtml}</select>
-              <button onclick="moveCard('${cardId}')">Mover</button>
-            </div>
-          `;
-          listEl.appendChild(cardEl);
+          return searchable.includes(search);
         });
 
-        container.appendChild(colEl);
+        const count = allColumnCards.length;
+        const isFull = limit > 0 && count >= limit;
+        const progress = limit > 0
+          ? Math.min(100, (count / limit) * 100)
+          : 0;
+
+        const columnElement = document.createElement("section");
+        columnElement.className = "column";
+        columnElement.style.setProperty(
+          "--column-color",
+          palette[index % palette.length]
+        );
+
+        const header = document.createElement("div");
+        header.className = "column-head";
+
+        const titleRow = document.createElement("div");
+        titleRow.className = "column-title-row";
+
+        const titleGroup = document.createElement("div");
+        titleGroup.className = "column-title-group";
+
+        const marker = document.createElement("span");
+        marker.className = "column-marker";
+
+        const heading = document.createElement("h3");
+        heading.className = "column-title";
+        heading.textContent = title;
+        heading.title = title;
+
+        titleGroup.append(marker, heading);
+
+        const countBadge = document.createElement("span");
+        countBadge.className = "column-count";
+        countBadge.textContent =
+          `${count} ${count === 1 ? "tarjeta" : "tarjetas"}`;
+
+        titleRow.append(titleGroup, countBadge);
+
+        const wipLine = document.createElement("div");
+        wipLine.className = "column-wip";
+
+        const wipLabel = document.createElement("span");
+        wipLabel.textContent = "Capacidad WIP";
+
+        const wipValue = document.createElement("span");
+        wipValue.textContent = limit > 0
+          ? `${count} de ${limit}`
+          : "Sin límite";
+
+        wipLine.append(wipLabel, wipValue);
+
+        const track = document.createElement("div");
+        track.className = "wip-track";
+
+        if (limit > 0) {
+          const fill = document.createElement("div");
+
+          fill.className = `wip-fill${isFull ? " full" : ""}`;
+          fill.style.width = `${progress}%`;
+
+          track.appendChild(fill);
+        } else {
+          track.style.opacity = ".35";
+        }
+
+        header.append(titleRow, wipLine, track);
+
+        const list = document.createElement("div");
+        list.className = "cards-list";
+
+        if (!filteredCards.length) {
+          list.appendChild(
+            createEmptyState(
+              search
+                ? "No hay tareas que coincidan con la búsqueda."
+                : "No hay tarjetas en esta etapa."
+            )
+          );
+        } else {
+          filteredCards.forEach(card => {
+            list.appendChild(createTaskCard(card, columnId));
+          });
+        }
+
+        columnElement.append(header, list);
+        container.appendChild(columnElement);
       });
     }
 
-    async function moveCard(cardId) {
-      const targetCol = document.getElementById(`move-select-${cardId}`).value;
-      const res = await fetch(`${API}/cards/move`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: cardId, column_id: targetCol })
+    function populateColumnSelect() {
+      const select = $("cardCol");
+      select.replaceChildren();
+
+      columnsData.forEach(column => {
+        const option = document.createElement("option");
+        const limit = getWipLimit(column);
+
+        option.value = getColumnId(column);
+        option.textContent =
+          `${getColumnTitle(column)} · ${
+            limit > 0 ? `WIP ${limit}` : "Sin límite"
+          }`;
+
+        select.appendChild(option);
       });
 
-      if (!res.ok) {
-        showAlert(await parseError(res), "error");
+      if (!columnsData.length) {
+        const option = document.createElement("option");
+
+        option.value = "";
+        option.textContent = "No hay columnas disponibles";
+
+        select.appendChild(option);
+        select.disabled = true;
+        $("submitCardButton").disabled = true;
+      } else {
+        select.disabled = false;
+        $("submitCardButton").disabled = false;
+      }
+    }
+
+    async function moveCard(cardId, targetColumnId, button) {
+      const originalText = button.textContent;
+
+      button.disabled = true;
+      button.textContent = "Moviendo...";
+
+      try {
+        const response = await fetch(`${API}/cards/move`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify({
+            id: cardId,
+            column_id: targetColumnId
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(await readError(response));
+        }
+
+        showNotice(`La tarjeta ${cardId} se movió correctamente.`, "success");
+        await loadBoard();
+
+      } catch (error) {
+        showNotice(error.message, "error");
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    }
+
+    function openDialog() {
+      if (!columnsData.length) {
+        showNotice(
+          "No hay columnas disponibles para crear una tarjeta.",
+          "error"
+        );
         return;
       }
 
-      showAlert(`Tarjeta ${cardId} movida a ${targetCol}`, "ok");
-      await loadBoard();
+      $("cardDialog").showModal();
+      $("cardId").focus();
     }
 
-    document.getElementById("createCardForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
+    function closeDialog() {
+      $("cardDialog").close();
+    }
+
+    async function createCard(event) {
+      event.preventDefault();
+
+      const submitButton = $("submitCardButton");
+
       const payload = {
-        id: document.getElementById("cardId").value.trim(),
-        title: document.getElementById("cardTitle").value.trim(),
-        description: document.getElementById("cardDesc").value.trim(),
-        priority: document.getElementById("cardPriority").value,
-        column_id: document.getElementById("cardCol").value
+        id: $("cardId").value.trim(),
+        title: $("cardTitle").value.trim(),
+        description: $("cardDesc").value.trim(),
+        priority: $("cardPriority").value,
+        column_id: $("cardCol").value
       };
 
-      const res = await fetch(`${API}/cards`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-
-      if (!res.ok) {
-        showAlert(await parseError(res), "error");
+      if (!payload.id || !payload.title || !payload.column_id) {
+        showNotice(
+          "Completa el identificador, el título y la columna.",
+          "error"
+        );
         return;
       }
 
-      e.target.reset();
-      showAlert(`Tarjeta ${payload.id} creada`, "ok");
-      await loadBoard();
+      submitButton.disabled = true;
+      submitButton.textContent = "Guardando...";
+
+      try {
+        const response = await fetch(`${API}/cards`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          throw new Error(await readError(response));
+        }
+
+        $("createCardForm").reset();
+        closeDialog();
+
+        showNotice(
+          `La tarjeta ${payload.id} se creó correctamente.`,
+          "success"
+        );
+
+        await loadBoard();
+
+      } catch (error) {
+        showNotice(error.message, "error");
+
+      } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = "Crear tarjeta";
+      }
+    }
+
+    $("openCreateDialog").addEventListener("click", openDialog);
+    $("closeDialog").addEventListener("click", closeDialog);
+    $("cancelCreate").addEventListener("click", closeDialog);
+    $("createCardForm").addEventListener("submit", createCard);
+
+    $("refreshButton").addEventListener("click", () => {
+      clearNotice();
+      loadBoard();
+    });
+
+    $("searchInput").addEventListener("input", renderBoard);
+
+    $("cardDialog").addEventListener("click", (event) => {
+      if (event.target === $("cardDialog")) {
+        closeDialog();
+      }
+    });
+
+    $("currentDate").textContent = new Date().toLocaleDateString("es-MX", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric"
     });
 
     loadBoard();
   </script>
 </body>
 </html>
+  

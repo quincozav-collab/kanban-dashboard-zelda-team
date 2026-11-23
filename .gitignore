@@ -12,3 +12,7 @@
 .DS_Store
 Thumbs.db
 .vscode/
+# Variables de entorno
+.env
+.env.*
+!.env.example

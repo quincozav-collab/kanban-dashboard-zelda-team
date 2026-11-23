@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"encoding/json"
+	"errors"
 	"kanban-dashboard/internal/domain/board"
 	"net/http"
 )
@@ -14,7 +15,17 @@ func NewBoardHandler(repo *MySQLBoardRepository) *BoardHandler {
 	return &BoardHandler{repo: repo}
 }
 
-// CreateBoardEndpoint maneja la creación de un nuevo tablero vía POST
+// writeJSONError devuelve un error en formato JSON.
+func writeJSONError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"error": message,
+	})
+}
+
+// CreateBoardEndpoint crea un nuevo tablero.
 func (h *BoardHandler) CreateBoardEndpoint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
@@ -26,9 +37,13 @@ func (h *BoardHandler) CreateBoardEndpoint(w http.ResponseWriter, r *http.Reques
 		Title string `json:"title"`
 	}
 
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Error al leer los datos", http.StatusBadRequest)
+		return
+	}
+
+	if req.ID == "" || req.Title == "" {
+		http.Error(w, "Se requieren id y title", http.StatusBadRequest)
 		return
 	}
 
@@ -37,17 +52,20 @@ func (h *BoardHandler) CreateBoardEndpoint(w http.ResponseWriter, r *http.Reques
 		Title: req.Title,
 	}
 
-	err = h.repo.Save(b)
-	if err != nil {
+	if err := h.repo.Save(b); err != nil {
 		http.Error(w, "Error al guardar en la base de datos", http.StatusInternalServerError)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(map[string]string{"mensaje": "Tablero creado exitosamente 🚀"})
+
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"mensaje": "Tablero creado exitosamente",
+	})
 }
 
+// CreateCardEndpoint crea una tarjeta respetando el límite WIP.
 func (h *BoardHandler) CreateCardEndpoint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
@@ -67,35 +85,43 @@ func (h *BoardHandler) CreateCardEndpoint(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// --- VALIDACIÓN DE LÍMITE WIP ---
-	// Definimos un límite máximo de 3 tarjetas por columna para este ejemplo
-	const maxWIPLimit = 3
-	currentCount, err := h.repo.CountCardsByColumn(cardData.ColumnID)
-	if err != nil {
-		http.Error(w, "Error al validar el límite WIP", http.StatusInternalServerError)
+	if cardData.ID == "" || cardData.ColumnID == "" || cardData.Title == "" {
+		http.Error(w, "Se requieren id, column_id y title", http.StatusBadRequest)
 		return
 	}
 
-	if currentCount >= maxWIPLimit {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict) // Código HTTP 409 Conflict
-		w.Write([]byte(`{"error": "Límite WIP excedido: la columna ya alcanzó el máximo de tarjetas permitidas"}`))
+	err := h.repo.SaveCard(
+		cardData.ID,
+		cardData.ColumnID,
+		cardData.Title,
+		cardData.Description,
+		cardData.Priority,
+	)
+
+	if errors.Is(err, board.ErrWipLimitExceeded) {
+		writeJSONError(w, http.StatusConflict, "Límite WIP excedido en la columna")
 		return
 	}
-	// ---------------------------------
 
-	err = h.repo.SaveCard(cardData.ID, cardData.ColumnID, cardData.Title, cardData.Description, cardData.Priority)
+	if errors.Is(err, board.ErrColumnNotFound) {
+		writeJSONError(w, http.StatusNotFound, "La columna no existe")
+		return
+	}
+
 	if err != nil {
-		http.Error(w, "Error al guardar la tarjeta", http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "Error al guardar la tarjeta")
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	w.Write([]byte(`{"message": "Tarjeta creada exitosamente bajo las reglas WIP"}`))
+
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"message": "Tarjeta creada exitosamente",
+	})
 }
 
-// Endpoint para listar todos los tableros
+// GetBoardsEndpoint lista todos los tableros.
 func (h *BoardHandler) GetBoardsEndpoint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
@@ -109,10 +135,10 @@ func (h *BoardHandler) GetBoardsEndpoint(w http.ResponseWriter, r *http.Request)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(boards)
+	_ = json.NewEncoder(w).Encode(boards)
 }
 
-// Endpoint para listar todas las tarjetas
+// GetCardsEndpoint lista todas las tarjetas.
 func (h *BoardHandler) GetCardsEndpoint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
@@ -126,8 +152,10 @@ func (h *BoardHandler) GetCardsEndpoint(w http.ResponseWriter, r *http.Request) 
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(cards)
+	_ = json.NewEncoder(w).Encode(cards)
 }
+
+// MoveCardEndpoint mueve una tarjeta a otra columna.
 func (h *BoardHandler) MoveCardEndpoint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPatch && r.Method != http.MethodPut {
 		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
@@ -139,35 +167,47 @@ func (h *BoardHandler) MoveCardEndpoint(w http.ResponseWriter, r *http.Request) 
 		TargetColumnID string `json:"column_id"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&moveData); err != nil || moveData.CardID == "" || moveData.TargetColumnID == "" {
-		http.Error(w, "Entrada inválida: se requieren id y column_id", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&moveData); err != nil {
+		http.Error(w, "Entrada inválida", http.StatusBadRequest)
 		return
 	}
 
-	// Validación de límite WIP en la columna destino
-	const maxWIPLimit = 3
-	currentCount, err := h.repo.CountCardsByColumn(moveData.TargetColumnID)
+	if moveData.CardID == "" || moveData.TargetColumnID == "" {
+		http.Error(w, "Se requieren id y column_id", http.StatusBadRequest)
+		return
+	}
+
+	err := h.repo.MoveCard(moveData.CardID, moveData.TargetColumnID)
+
+	if errors.Is(err, board.ErrWipLimitExceeded) {
+		writeJSONError(w, http.StatusConflict, "Límite WIP excedido en la columna destino")
+		return
+	}
+
+	if errors.Is(err, board.ErrColumnNotFound) {
+		writeJSONError(w, http.StatusNotFound, "La columna destino no existe")
+		return
+	}
+
+	if errors.Is(err, ErrCardNotFound) {
+		writeJSONError(w, http.StatusNotFound, "La tarjeta no existe")
+		return
+	}
+
 	if err != nil {
-		http.Error(w, "Error al validar el límite WIP", http.StatusInternalServerError)
-		return
-	}
-
-	if currentCount >= maxWIPLimit {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict)
-		w.Write([]byte(`{"error": "Límite WIP excedido: la columna destino ya alcanzó el máximo de tarjetas permitidas"}`))
-		return
-	}
-
-	if err := h.repo.MoveCard(moveData.CardID, moveData.TargetColumnID); err != nil {
-		http.Error(w, "Error al mover la tarjeta", http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "Error al mover la tarjeta")
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(`{"message": "Tarjeta movida exitosamente"}`))
+
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"message": "Tarjeta movida exitosamente",
+	})
 }
+
+// GetMetricsEndpoint obtiene las métricas del tablero.
 func (h *BoardHandler) GetMetricsEndpoint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
@@ -182,5 +222,6 @@ func (h *BoardHandler) GetMetricsEndpoint(w http.ResponseWriter, r *http.Request
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(metrics)
+
+	_ = json.NewEncoder(w).Encode(metrics)
 }

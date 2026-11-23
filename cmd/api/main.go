@@ -35,7 +35,7 @@ func main() {
 
 	// Endpoint de prueba rápido
 	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("API Kanban funcionando al 100% 🚀"))
+		w.Write([]byte("API Kanban funcionando al 100% "))
 	})
 	// --- PEGA TUS ENDPOINTS AQUí ---
 	handler := infrastructure.NewBoardHandler(repo)
