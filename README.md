@@ -56,10 +56,11 @@ El tablero modela el ciclo de vida del trabajo con límites explícitos de **Tra
 
 | Columna ID | Etapa del flujo | Límite WIP | Propósito | 
 | ----- | ----- | ----- | ----- | 
-| `col-1` | **Backlog (Por hacer)** | `3` | Tareas priorizadas listas para tomarse | 
-| `col-2` | **En progreso / Desarrollo** | `2` | Tareas activas en implementación | 
-| `col-3` | **En revisión y pruebas** | `2` | Validación técnica y cierre de etapa | 
-| `col-4` | **Hecho (Done)** | Sin límite | Trabajo terminado y verificado | 
+| `col-1` | **Planeación** | Sin límite | Preparación y organización del trabajo |
+| `col-2` | **Cotización** | Sin límite | Estimación de costos y recursos |
+| `col-3` | **Confirmación** | Sin límite | Aprobación de la propuesta |
+| `col-4` | **Producción** | Sin límite | Ejecución del trabajo |
+| `col-5` | **Terminación** | Sin límite | Entrega y cierre |
 
 ## Cómo ejecutar el proyecto
 
@@ -69,6 +70,17 @@ Desde la raíz del proyecto, inicia el contenedor de base de datos:
 
 ```
 docker-compose up -d
+
+```
+
+En una instalación nueva, Docker aplica automáticamente el esquema y crea el tablero
+inicial con sus cinco columnas. Si ya existe el volumen `mysql_data`, MySQL no vuelve
+a ejecutar los scripts de inicialización. Para vaciar las tarjetas y reemplazar las
+columnas del tablero actual una vez, ejecuta desde PowerShell:
+
+```
+$OutputEncoding = [System.Text.UTF8Encoding]::new()
+Get-Content -Raw -Encoding UTF8 .\migrations\0002_replace_board_workflow.up.sql | docker exec -i kanban_mysql mysql --default-character-set=utf8mb4 -ukanban_user -pkanban_password kanban_db
 
 ```
 
@@ -105,6 +117,18 @@ Ingresa a:
 
 * **API REST Base:** `http://localhost:8080`
 
+## Acceso de demostración
+
+Al abrir el dashboard, usa uno de estos perfiles:
+
+| Perfil | Usuario | Contraseña | Permisos |
+| --- | --- | --- | --- |
+| Administrativo | `administrativo` | `admin123` | Acceso a las funciones del tablero |
+| Operativo | `operativo` | `operativo123` | Solo lectura de las tarjetas; puede salir |
+
+Este inicio de sesión es solo demostrativo y se valida en el frontend. No protege los
+endpoints de la API y no debe usarse como mecanismo de seguridad en producción.
+
 ## Endpoints de la API REST
 
 | Método | Ruta | Descripción | Respuesta esperada | 
@@ -137,9 +161,9 @@ Para medir el desempeño real del equipo sin valores simulados, la tabla `cards`
 
 * **`created_at`:** Marca el momento en que la tarjeta entra al tablero.
 
-* **`started_at`:** Se registra automáticamente la primera vez que la tarjeta avanza a una etapa activa (`col-2`, `col-3` o `col-4`).
+* **`started_at`:** Se registra automáticamente la primera vez que la tarjeta avanza a una etapa activa (`col-2` a `col-5`).
 
-* **`completed_at`:** Se registra cuando la tarjeta alcanza la etapa de finalización (`col-3` o `col-4`).
+* **`completed_at`:** Se registra cuando la tarjeta alcanza la etapa de finalización (`col-5`).
 
 * **Lead Time promedio:** Tiempo total transcurrido desde `created_at` hasta `completed_at` (en horas).
 
