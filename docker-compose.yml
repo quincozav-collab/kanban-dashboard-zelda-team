@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   db:
     image: mysql:8.0
@@ -11,9 +9,26 @@ services:
       MYSQL_USER: kanban_user
       MYSQL_PASSWORD: kanban_password
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -prootpassword --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    container_name: kanban_api
+    restart: unless-stopped
+    environment:
+      DB_DSN: "kanban_user:kanban_password@tcp(db:3306)/kanban_db?parseTime=true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   mysql_data:

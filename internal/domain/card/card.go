@@ -3,24 +3,22 @@ package card
 import "time"
 
 type Card struct {
-	ID          string
-	ColumnID    string
-	Title       string
-	Description string
-	Priority    string
-	DueDate     time.Time
-	CreatedAt   time.Time
+	ID          string     `json:"id"`
+	ColumnID    string     `json:"column_id"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Priority    string     `json:"priority"`
+	CreatedAt   time.Time  `json:"created_at"`
+	StartedAt   *time.Time `json:"started_at,omitempty"`
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
 }
 
-// NewCard crea una nueva tarjeta con los datos básicos necesarios.
-func NewCard(id, columnID, title, description, priority string, dueDate time.Time) *Card {
+func New(id, columnID, title, description, priority string) *Card {
 	return &Card{
 		ID:          id,
 		ColumnID:    columnID,
 		Title:       title,
 		Description: description,
 		Priority:    priority,
-		DueDate:     dueDate,
-		CreatedAt:   time.Now(),
 	}
 }

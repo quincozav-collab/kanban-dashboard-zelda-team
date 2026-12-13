@@ -2,20 +2,29 @@ package board
 
 import "errors"
 
-// ErrWipLimitExceeded se lanza cuando una columna ya alcanzó su límite máximo de tarjetas.
-var ErrWipLimitExceeded = errors.New("WIP limit exceeded for this column")
+var (
+	ErrWipLimitExceeded = errors.New("WIP limit exceeded for this column")
+	ErrColumnNotFound   = errors.New("column not found")
+	ErrCardNotFound     = errors.New("card not found")
+)
 
 type Column struct {
-	ID            string
-	Title         string
-	WipLimit      int
-	CurrentCards  int
+	ID       string `json:"id"`
+	BoardID  string `json:"board_id"`
+	Title    string `json:"name"`
+	WipLimit int    `json:"wip_limit"`
+	Position int    `json:"position"`
 }
 
-// CanAddCard valida si la columna puede recibir otra tarjeta según su límite WIP.
-func (c *Column) CanAddCard() bool {
+func (c Column) CanAddCard(currentCards int) bool {
 	if c.WipLimit <= 0 {
-		return true // Sin límite configurado
+		return true
 	}
-	return c.CurrentCards < c.WipLimit
+	return currentCards < c.WipLimit
+}
+
+type Board struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Columns []Column `json:"columns"`
 }

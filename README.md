@@ -63,54 +63,35 @@ El tablero modela el ciclo de vida del trabajo con límites explícitos de **Tra
 
 ## Cómo ejecutar el proyecto
 
-### 1. Levantar la base de datos MySQL 8 en Docker
-
-Desde la raíz del proyecto, inicia el contenedor de base de datos:
+Todo el stack (MySQL 8, API en Go y frontend) se levanta con un solo comando desde la raíz del proyecto:
 
 ```
-docker-compose up -d
+docker compose up --build
 
 ```
 
-Verifica que el contenedor `kanban_mysql` esté activo:
-
-```
-docker ps
-
-```
-
-*(Opcional)* Si deseas conectarte directamente a la consola de MySQL para inspeccionar las tablas:
-
-```
-docker exec -it kanban_mysql mysql -u kanban_user -pkanban_password kanban_db
-
-```
-
-### 2. Iniciar el servidor backend y el frontend en Go
-
-Ejecuta la aplicación desde la carpeta raíz del repositorio:
-
-```
-go run cmd/api/main.go
-
-```
-
-Verás en consola la confirmación de conexión a MySQL 8 y el servidor escuchando en el puerto `8080`.
-
-### 3. Abrir el Dashboard en el navegador
-
-Ingresa a:
+La API aplica sus migraciones automáticamente al arrancar (crea el esquema y carga un tablero con sus columnas de ejemplo), así que no hay pasos manuales. Cuando los contenedores estén listos, abre:
 
 * **Interfaz Web (Dashboard Kanban):** `http://localhost:8080/`
 
 * **API REST Base:** `http://localhost:8080`
 
+Para reiniciar desde cero (borrando los datos):
+
+```
+docker compose down -v && docker compose up --build
+
+```
+
+*(Opcional)* Para desarrollo backend puedes levantar solo la base de datos (`docker compose up -d db`) y correr la API en el host con `go run ./cmd/api` apuntando `DB_DSN` a `127.0.0.1:3306`.
+
 ## Endpoints de la API REST
 
 | Método | Ruta | Descripción | Respuesta esperada | 
 | ----- | ----- | ----- | ----- | 
-| `GET` | `/boards` | Obtiene los tableros y columnas configuradas | `200 OK` (JSON) | 
+| `GET` | `/boards` | Obtiene los tableros con sus columnas configuradas | `200 OK` (JSON) | 
 | `POST` | `/boards` | Crea un nuevo tablero en el sistema | `201 Created` | 
+| `POST` | `/columns` | Crea una columna con su límite WIP y posición | `201 Created` | 
 | `GET` | `/cards` | Lista todas las tarjetas registradas en el tablero | `200 OK` (JSON) | 
 | `POST` | `/cards` | Crea una nueva tarjeta validando el límite WIP de la columna destino | `201 Created` / `409 Conflict` | 
 | `PATCH` | `/cards/move` | Mueve una tarjeta a otra columna, valida WIP y registra `started_at` / `completed_at` | `200 OK` / `409 Conflict` | 
@@ -137,9 +118,9 @@ Para medir el desempeño real del equipo sin valores simulados, la tabla `cards`
 
 * **`created_at`:** Marca el momento en que la tarjeta entra al tablero.
 
-* **`started_at`:** Se registra automáticamente la primera vez que la tarjeta avanza a una etapa activa (`col-2`, `col-3` o `col-4`).
+* **`started_at`:** Se registra automáticamente la primera vez que la tarjeta avanza a una columna distinta de la primera del tablero (una etapa activa).
 
-* **`completed_at`:** Se registra cuando la tarjeta alcanza la etapa de finalización (`col-3` o `col-4`).
+* **`completed_at`:** Se registra cuando la tarjeta alcanza la última columna del tablero (la etapa de finalización).
 
 * **Lead Time promedio:** Tiempo total transcurrido desde `created_at` hasta `completed_at` (en horas).
 
