@@ -21,5 +21,7 @@ CREATE TABLE IF NOT EXISTS cards (
     priority VARCHAR(50),
     due_date TIMESTAMP NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    started_at TIMESTAMP NULL,
+    completed_at TIMESTAMP NULL,
     FOREIGN KEY (column_id) REFERENCES columns(id) ON DELETE CASCADE
 );

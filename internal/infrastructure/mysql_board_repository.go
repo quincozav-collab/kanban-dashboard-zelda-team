@@ -2,7 +2,10 @@ package infrastructure
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+
+	"kanban-dashboard/internal/application"
 	"kanban-dashboard/internal/domain/board"
 	"kanban-dashboard/internal/domain/card"
 
@@ -13,39 +16,28 @@ type MySQLBoardRepository struct {
 	db *sql.DB
 }
 
+var _ application.Repository = (*MySQLBoardRepository)(nil)
+
 func NewMySQLBoardRepository(db *sql.DB) *MySQLBoardRepository {
 	return &MySQLBoardRepository{db: db}
 }
 
-// Save persiste un tablero en MySQL 8
-func (r *MySQLBoardRepository) Save(b *board.Board) error {
-	query := "INSERT INTO boards (id, title) VALUES (?, ?)"
-	_, err := r.db.Exec(query, b.ID, b.Title)
+func (r *MySQLBoardRepository) CreateBoard(b *board.Board) error {
+	_, err := r.db.Exec("INSERT INTO boards (id, title) VALUES (?, ?)", b.ID, b.Title)
 	if err != nil {
 		return fmt.Errorf("error saving board: %w", err)
 	}
 	return nil
 }
 
-// SaveCard persiste una tarjeta en la base de datos MySQL
-func (r *MySQLBoardRepository) SaveCard(id, columnID, title, description, priority string) error {
-	query := "INSERT INTO cards (id, column_id, title, description, priority) VALUES (?, ?, ?, ?, ?)"
-	_, err := r.db.Exec(query, id, columnID, title, description, priority)
-	if err != nil {
-		return fmt.Errorf("error saving card: %w", err)
-	}
-	return nil
-}
-
-// GetAllBoards obtiene todos los tableros de la base de datos
-func (r *MySQLBoardRepository) GetAllBoards() ([]board.Board, error) {
-	rows, err := r.db.Query("SELECT id, title FROM boards")
+func (r *MySQLBoardRepository) ListBoards() ([]board.Board, error) {
+	rows, err := r.db.Query("SELECT id, title FROM boards ORDER BY created_at")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var boards []board.Board
+	boards := []board.Board{}
 	for rows.Next() {
 		var b board.Board
 		if err := rows.Scan(&b.ID, &b.Title); err != nil {
@@ -56,92 +48,157 @@ func (r *MySQLBoardRepository) GetAllBoards() ([]board.Board, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+
+	for i := range boards {
+		cols, err := r.columnsByBoard(boards[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		boards[i].Columns = cols
+	}
 	return boards, nil
 }
 
-// GetAllCards obtiene todas las tarjetas de la base de datos
-func (r *MySQLBoardRepository) GetAllCards() ([]card.Card, error) {
-	rows, err := r.db.Query("SELECT id, column_id, title, description, priority, created_at FROM cards")
+func (r *MySQLBoardRepository) columnsByBoard(boardID string) ([]board.Column, error) {
+	rows, err := r.db.Query(
+		"SELECT id, board_id, title, wip_limit, position FROM columns WHERE board_id = ? ORDER BY position",
+		boardID,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var cards []card.Card
+	cols := []board.Column{}
 	for rows.Next() {
-		var c card.Card
-		if err := rows.Scan(&c.ID, &c.ColumnID, &c.Title, &c.Description, &c.Priority, &c.CreatedAt); err != nil {
+		var c board.Column
+		if err := rows.Scan(&c.ID, &c.BoardID, &c.Title, &c.WipLimit, &c.Position); err != nil {
 			return nil, err
 		}
-		cards = append(cards, c)
+		cols = append(cols, c)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return cards, nil
+	return cols, rows.Err()
 }
 
-// CountCardsByColumn cuenta cuántas tarjetas existen en una columna específica
-func (r *MySQLBoardRepository) CountCardsByColumn(columnID string) (int, error) {
-	query := "SELECT COUNT(*) FROM cards WHERE column_id = ?"
-	var count int
-	err := r.db.QueryRow(query, columnID).Scan(&count)
+func (r *MySQLBoardRepository) CreateColumn(c *board.Column) error {
+	_, err := r.db.Exec(
+		"INSERT INTO columns (id, board_id, title, wip_limit, position) VALUES (?, ?, ?, ?, ?)",
+		c.ID, c.BoardID, c.Title, c.WipLimit, c.Position,
+	)
 	if err != nil {
-		return 0, fmt.Errorf("error counting cards by column: %w", err)
+		return fmt.Errorf("error saving column: %w", err)
 	}
-	return count, nil
-}
-
-type BoardMetrics struct {
-	AvgLeadTimeHours  float64        `json:"avg_lead_time_hours"`
-	AvgCycleTimeHours float64        `json:"avg_cycle_time_hours"`
-	CompletedCards    int            `json:"completed_cards"`
-	CardsByColumn     map[string]int `json:"cards_by_column"`
-}
-
-// MoveCard actualiza la columna asignada a una tarjeta existente y registra marcas de tiempo
-func (r *MySQLBoardRepository) MoveCard(cardID string, targetColumnID string) error {
-	query := `
-		UPDATE cards
-		SET column_id = ?,
-			started_at = CASE
-				WHEN ? IN ('col-2', 'col-3', 'col-4') AND started_at IS NULL THEN NOW()
-				ELSE started_at
-			END,
-			completed_at = CASE
-				WHEN ? IN ('col-3', 'col-4') AND completed_at IS NULL THEN NOW()
-				ELSE completed_at
-			END
-		WHERE id = ?
-	`
-	result, err := r.db.Exec(query, targetColumnID, targetColumnID, targetColumnID, cardID)
-	if err != nil {
-		return fmt.Errorf("error moving card: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("error checking affected rows: %w", err)
-	}
-	if rowsAffected == 0 {
-		return fmt.Errorf("card not found")
-	}
-
 	return nil
 }
 
-// GetMetrics calcula el conteo por columna y el promedio de Lead Time y Cycle Time en horas
-func (r *MySQLBoardRepository) GetMetrics() (BoardMetrics, error) {
-	metrics := BoardMetrics{
-		CardsByColumn: make(map[string]int),
+func (r *MySQLBoardRepository) CreateCard(c *card.Card) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	col, count, err := lockColumnWithCount(tx, c.ColumnID)
+	if err != nil {
+		return err
+	}
+	if !col.CanAddCard(count) {
+		return board.ErrWipLimitExceeded
 	}
 
-	rows, err := r.db.Query(`SELECT column_id, COUNT(*) FROM cards GROUP BY column_id`)
+	_, err = tx.Exec(
+		"INSERT INTO cards (id, column_id, title, description, priority) VALUES (?, ?, ?, ?, ?)",
+		c.ID, c.ColumnID, c.Title, c.Description, c.Priority,
+	)
 	if err != nil {
-		return metrics, fmt.Errorf("error counting cards by column: %w", err)
+		return fmt.Errorf("error saving card: %w", err)
+	}
+	return tx.Commit()
+}
+
+func (r *MySQLBoardRepository) ListCards() ([]card.Card, error) {
+	rows, err := r.db.Query(
+		"SELECT id, column_id, title, COALESCE(description, ''), COALESCE(priority, ''), created_at, started_at, completed_at FROM cards",
+	)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 
+	cards := []card.Card{}
+	for rows.Next() {
+		var c card.Card
+		var started, completed sql.NullTime
+		if err := rows.Scan(&c.ID, &c.ColumnID, &c.Title, &c.Description, &c.Priority, &c.CreatedAt, &started, &completed); err != nil {
+			return nil, err
+		}
+		if started.Valid {
+			t := started.Time
+			c.StartedAt = &t
+		}
+		if completed.Valid {
+			t := completed.Time
+			c.CompletedAt = &t
+		}
+		cards = append(cards, c)
+	}
+	return cards, rows.Err()
+}
+
+func (r *MySQLBoardRepository) MoveCard(cardID, targetColumnID string) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var currentColumnID string
+	err = tx.QueryRow("SELECT column_id FROM cards WHERE id = ? FOR UPDATE", cardID).Scan(&currentColumnID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return board.ErrCardNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	col, count, err := lockColumnWithCount(tx, targetColumnID)
+	if err != nil {
+		return err
+	}
+
+	if currentColumnID != targetColumnID && !col.CanAddCard(count) {
+		return board.ErrWipLimitExceeded
+	}
+
+	minPos, maxPos, err := boardPositionBounds(tx, col.BoardID)
+	if err != nil {
+		return err
+	}
+	active := col.Position > minPos
+	done := col.Position == maxPos
+
+	_, err = tx.Exec(
+		`UPDATE cards
+		 SET column_id = ?,
+		     started_at = CASE WHEN ? AND started_at IS NULL THEN NOW() ELSE started_at END,
+		     completed_at = CASE WHEN ? AND completed_at IS NULL THEN NOW() ELSE completed_at END
+		 WHERE id = ?`,
+		targetColumnID, active, done, cardID,
+	)
+	if err != nil {
+		return fmt.Errorf("error moving card: %w", err)
+	}
+	return tx.Commit()
+}
+
+func (r *MySQLBoardRepository) Metrics() (application.Metrics, error) {
+	metrics := application.Metrics{CardsByColumn: make(map[string]int)}
+
+	rows, err := r.db.Query("SELECT column_id, COUNT(*) FROM cards GROUP BY column_id")
+	if err != nil {
+		return metrics, err
+	}
+	defer rows.Close()
 	for rows.Next() {
 		var colID string
 		var count int
@@ -151,24 +208,47 @@ func (r *MySQLBoardRepository) GetMetrics() (BoardMetrics, error) {
 		metrics.CardsByColumn[colID] = count
 	}
 	if err := rows.Err(); err != nil {
-		return metrics, fmt.Errorf("error iterating cards by column: %w", err)
+		return metrics, err
 	}
 
-	metricQuery := `
-		SELECT
-			COUNT(*),
-			COALESCE(AVG(TIMESTAMPDIFF(MINUTE, created_at, completed_at) / 60.0), 0),
-			COALESCE(AVG(TIMESTAMPDIFF(MINUTE, started_at, completed_at) / 60.0), 0)
-		FROM cards
-		WHERE completed_at IS NOT NULL
-	`
-	if err := r.db.QueryRow(metricQuery).Scan(
-		&metrics.CompletedCards,
-		&metrics.AvgLeadTimeHours,
-		&metrics.AvgCycleTimeHours,
-	); err != nil {
-		return metrics, fmt.Errorf("error calculating metrics: %w", err)
+	err = r.db.QueryRow(
+		`SELECT
+		     COUNT(*),
+		     COALESCE(AVG(TIMESTAMPDIFF(MINUTE, created_at, completed_at) / 60.0), 0),
+		     COALESCE(AVG(TIMESTAMPDIFF(MINUTE, started_at, completed_at) / 60.0), 0)
+		 FROM cards
+		 WHERE completed_at IS NOT NULL`,
+	).Scan(&metrics.CompletedCards, &metrics.AvgLeadTimeHours, &metrics.AvgCycleTimeHours)
+	if err != nil {
+		return metrics, err
 	}
-
 	return metrics, nil
+}
+
+func lockColumnWithCount(tx *sql.Tx, columnID string) (board.Column, int, error) {
+	var col board.Column
+	err := tx.QueryRow(
+		"SELECT id, board_id, title, wip_limit, position FROM columns WHERE id = ? FOR UPDATE",
+		columnID,
+	).Scan(&col.ID, &col.BoardID, &col.Title, &col.WipLimit, &col.Position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return col, 0, board.ErrColumnNotFound
+	}
+	if err != nil {
+		return col, 0, err
+	}
+
+	var count int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM cards WHERE column_id = ?", columnID).Scan(&count); err != nil {
+		return col, 0, err
+	}
+	return col, count, nil
+}
+
+func boardPositionBounds(tx *sql.Tx, boardID string) (int, int, error) {
+	var minPos, maxPos sql.NullInt64
+	if err := tx.QueryRow("SELECT MIN(position), MAX(position) FROM columns WHERE board_id = ?", boardID).Scan(&minPos, &maxPos); err != nil {
+		return 0, 0, err
+	}
+	return int(minPos.Int64), int(maxPos.Int64), nil
 }
