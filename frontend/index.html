@@ -390,7 +390,7 @@
 
     .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 13px;
       max-width: 1000px;
       margin: 0 auto 27px;
@@ -478,6 +478,8 @@
     .toolbar {
       display: flex;
       align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
       gap: 9px;
     }
 
@@ -769,6 +771,40 @@
     .move-controls button:hover { background: rgba(93, 143, 239, .24); }
     .move-controls button:disabled { opacity: .4; cursor: not-allowed; }
 
+    .board-picker {
+      min-height: 37px;
+      max-width: 180px;
+      padding: 0 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: var(--panel);
+      color: var(--text);
+    }
+
+    .column-actions,
+    .task-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .column-actions button,
+    .task-actions button {
+      min-height: 28px;
+      padding: 0 8px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--panel-raised);
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .column-actions button:hover,
+    .task-actions button:hover {
+      color: var(--text);
+      border-color: var(--line-strong);
+    }
+
     .empty-state {
       display: grid;
       justify-items: center;
@@ -905,7 +941,6 @@
       margin: 0 auto;
     }
 
-    body.read-only #metricsBar,
     body.read-only .toolbar,
     body.read-only .footer-note,
     body.read-only .section-subtitle,
@@ -1141,6 +1176,15 @@
             <div class="metric-note">Tareas en la etapa Terminación</div>
           </article>
 
+          <article class="metric-card accent-amber">
+            <div class="metric-top">
+              <span>Cycle time promedio</span>
+              <span class="metric-index">04</span>
+            </div>
+            <div class="metric-value" id="mCycle">0 h</div>
+            <div class="metric-note">Desde el inicio hasta la etapa final</div>
+          </article>
+
         </div>
       </section>
 
@@ -1156,6 +1200,11 @@
           </div>
 
           <div class="toolbar">
+            <select id="boardSelect" class="board-picker" aria-label="Seleccionar tablero"></select>
+            <button class="btn btn-secondary" id="newBoardButton" type="button">Nuevo tablero</button>
+            <button class="btn btn-secondary" id="editBoardButton" type="button">Editar tablero</button>
+            <button class="btn btn-secondary" id="deleteBoardButton" type="button">Eliminar tablero</button>
+            <button class="btn btn-secondary" id="newColumnButton" type="button">Nueva columna</button>
             <label class="search-wrap">
               <span class="search-symbol">⌕</span>
               <input
@@ -1268,7 +1317,9 @@
     let boardData = null;
     let columnsData = [];
     let cardsData = [];
+    let metricsData = null;
     let currentRole = null;
+    let editingCardId = null;
 
     const $ = (id) => document.getElementById(id);
 
@@ -1280,6 +1331,9 @@
 
     const getColumnTitle = (column) =>
       String(getValue(column, "title", "Title") ?? getColumnId(column));
+
+    const getColumnPosition = (column) =>
+      Number(getValue(column, "position", "Position") ?? 0);
 
     const getWipLimit = (column) =>
       Number(getValue(column, "wip_limit", "WipLimit") ?? 0);
@@ -1381,39 +1435,77 @@
       return data?.cards || data?.Cards || [];
     }
 
-    async function loadBoard() {
+    function populateBoardSelect(boards, selectedId) {
+      const select = $("boardSelect");
+      select.replaceChildren();
+
+      boards.forEach(board => {
+        const option = document.createElement("option");
+        option.value = String(getValue(board, "id", "ID") ?? "");
+        option.textContent = String(getValue(board, "title", "Title") ?? option.value);
+        select.appendChild(option);
+      });
+
+      select.disabled = !boards.length;
+      if (selectedId) select.value = selectedId;
+      $("editBoardButton").disabled = !boards.length;
+      $("deleteBoardButton").disabled = !boards.length;
+      $("newColumnButton").disabled = !boards.length;
+    }
+
+    async function loadBoard(preferredBoardId = $("boardSelect").value) {
       const refreshButton = $("refreshButton");
 
       refreshButton.disabled = true;
       refreshButton.textContent = "Actualizando...";
 
       try {
-        const [boardsResponse, cardsResponse] = await Promise.all([
-          fetch(`${API}/boards`, {
-            headers: { "Accept": "application/json" }
-          }),
-          fetch(`${API}/cards`, {
-            headers: { "Accept": "application/json" }
-          })
-        ]);
-
+        const boardsResponse = await fetch(`${API}/boards`, {
+          headers: { "Accept": "application/json" }
+        });
         if (!boardsResponse.ok) {
           throw new Error(await readError(boardsResponse));
         }
 
-        if (!cardsResponse.ok) {
-          throw new Error(await readError(cardsResponse));
+        const boards = getBoardList(await boardsResponse.json());
+        const selectedBoard = boards.find(
+          item => String(getValue(item, "id", "ID")) === preferredBoardId
+        ) || boards[0];
+        populateBoardSelect(boards, String(getValue(selectedBoard, "id", "ID") ?? ""));
+
+        if (!selectedBoard) {
+          boardData = null;
+          columnsData = [];
+          cardsData = [];
+          metricsData = null;
+          renderMetrics();
+          renderBoard();
+          populateColumnSelect();
+          $("sidebarBoardName").textContent = "Sin tableros";
+          $("boardMetaName").textContent = "No hay tableros";
+          $("boardSummary").textContent = "Crea un tablero para comenzar.";
+          setConnection(true);
+          return;
         }
 
-        const boardsJson = await boardsResponse.json();
-        const cardsJson = await cardsResponse.json();
+        const boardId = String(getValue(selectedBoard, "id", "ID"));
+        const [boardResponse, metricsResponse] = await Promise.all([
+          fetch(`${API}/boards/${encodeURIComponent(boardId)}`, {
+            headers: { "Accept": "application/json" }
+          }),
+          fetch(`${API}/boards/${encodeURIComponent(boardId)}/metrics`, {
+            headers: { "Accept": "application/json" }
+          })
+        ]);
+        if (!boardResponse.ok) throw new Error(await readError(boardResponse));
+        if (!metricsResponse.ok) throw new Error(await readError(metricsResponse));
 
-        const boards = getBoardList(boardsJson);
-
-        boardData = boards[0] || null;
-
+        boardData = await boardResponse.json();
+        metricsData = await metricsResponse.json();
         columnsData = getValue(boardData, "columns", "Columns") || [];
-        cardsData = getCardsList(cardsJson);
+        cardsData = columnsData.flatMap(column =>
+          getCardsList(getValue(column, "cards", "Cards"))
+        );
 
         const title = getValue(boardData, "title", "Title") || "Zelda Team";
 
@@ -1473,6 +1565,10 @@
       $("mTotal").textContent = total;
       $("mActive").textContent = active;
       $("mCompleted").textContent = completed;
+      const cycleTime = Number(
+        getValue(metricsData, "avg_cycle_time_hours", "AvgCycleTimeHours") ?? 0
+      );
+      $("mCycle").textContent = `${cycleTime.toFixed(1)} h`;
     }
 
     function createEmptyState(message) {
@@ -1582,17 +1678,26 @@
       }
 
       footer.appendChild(date);
-
-      element.append(
-        top,
-        title,
-        description,
-        divider,
-        footer
-      );
+      element.append(top, title, description, divider, footer);
 
       if (currentRole === "administrativo") {
         element.appendChild(createMoveSelect(card, currentColumnId));
+
+        const actions = document.createElement("div");
+        actions.className = "task-actions";
+
+        const editButton = document.createElement("button");
+        editButton.type = "button";
+        editButton.textContent = "Editar";
+        editButton.addEventListener("click", () => editCard(card));
+
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.textContent = "Eliminar";
+        deleteButton.addEventListener("click", () => deleteCard(card));
+
+        actions.append(editButton, deleteButton);
+        element.appendChild(actions);
       }
 
       return element;
@@ -1689,6 +1794,24 @@
 
         titleRow.append(titleGroup, countBadge);
 
+        let columnActions = null;
+        if (currentRole === "administrativo") {
+          columnActions = document.createElement("div");
+          columnActions.className = "column-actions";
+
+          const editButton = document.createElement("button");
+          editButton.type = "button";
+          editButton.textContent = "Editar columna";
+          editButton.addEventListener("click", () => editColumn(column));
+
+          const deleteButton = document.createElement("button");
+          deleteButton.type = "button";
+          deleteButton.textContent = "Eliminar columna";
+          deleteButton.addEventListener("click", () => deleteColumn(column));
+
+          columnActions.append(editButton, deleteButton);
+        }
+
         const wipLine = document.createElement("div");
         wipLine.className = "column-wip";
 
@@ -1716,7 +1839,9 @@
           track.style.opacity = ".35";
         }
 
-        header.append(titleRow, wipLine, track);
+        header.append(titleRow);
+        if (columnActions) header.appendChild(columnActions);
+        header.append(wipLine, track);
 
         const list = document.createElement("div");
         list.className = "cards-list";
@@ -1781,17 +1906,17 @@
       button.textContent = "Moviendo...";
 
       try {
-        const response = await fetch(`${API}/cards/move`, {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json"
-          },
-          body: JSON.stringify({
-            id: cardId,
-            column_id: targetColumnId
-          })
-        });
+        const response = await fetch(
+          `${API}/cards/${encodeURIComponent(cardId)}/move`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            body: JSON.stringify({ column_id: targetColumnId })
+          }
+        );
 
         if (!response.ok) {
           throw new Error(await readError(response));
@@ -1818,12 +1943,40 @@
         return;
       }
 
+      resetCardDialog();
       $("cardDialog").showModal();
       $("cardId").focus();
     }
 
+    function resetCardDialog() {
+      editingCardId = null;
+      $("createCardForm").reset();
+      $("cardId").disabled = false;
+      $("cardCol").disabled = false;
+      $("dialogTitle").textContent = "Crear nueva tarjeta";
+      $("submitCardButton").textContent = "Crear tarjeta";
+    }
+
+    function editCard(card) {
+      if (currentRole !== "administrativo") return;
+
+      editingCardId = getCardId(card);
+      $("cardId").value = editingCardId;
+      $("cardId").disabled = true;
+      $("cardTitle").value = getCardTitle(card);
+      $("cardDesc").value = getCardDescription(card);
+      $("cardPriority").value = getCardPriority(card);
+      $("cardCol").value = getCardColumnId(card);
+      $("cardCol").disabled = true;
+      $("dialogTitle").textContent = "Editar tarjeta";
+      $("submitCardButton").textContent = "Guardar cambios";
+      $("cardDialog").showModal();
+      $("cardTitle").focus();
+    }
+
     function closeDialog() {
       $("cardDialog").close();
+      resetCardDialog();
     }
 
     async function createCard(event) {
@@ -1831,13 +1984,19 @@
       if (currentRole !== "administrativo") return;
 
       const submitButton = $("submitCardButton");
+      const isEditing = editingCardId !== null;
 
       const payload = {
-        id: $("cardId").value.trim(),
+        id: editingCardId || $("cardId").value.trim(),
         title: $("cardTitle").value.trim(),
         description: $("cardDesc").value.trim(),
         priority: $("cardPriority").value,
-        column_id: $("cardCol").value
+        column_id: $("cardCol").value,
+        position: Number(getValue(
+          cardsData.find(card => getCardId(card) === editingCardId) || {},
+          "position",
+          "Position"
+        ) ?? 0)
       };
 
       if (!payload.id || !payload.title || !payload.column_id) {
@@ -1852,24 +2011,30 @@
       submitButton.textContent = "Guardando...";
 
       try {
-        const response = await fetch(`${API}/cards`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json"
-          },
-          body: JSON.stringify(payload)
-        });
+        const response = await fetch(
+          isEditing
+            ? `${API}/cards/${encodeURIComponent(editingCardId)}`
+            : `${API}/cards`,
+          {
+            method: isEditing ? "PUT" : "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            body: JSON.stringify(payload)
+          }
+        );
 
         if (!response.ok) {
           throw new Error(await readError(response));
         }
 
-        $("createCardForm").reset();
         closeDialog();
 
         showNotice(
-          `La tarjeta ${payload.id} se creó correctamente.`,
+          isEditing
+            ? `La tarjeta ${payload.id} se actualizó correctamente.`
+            : `La tarjeta ${payload.id} se creó correctamente.`,
           "success"
         );
 
@@ -1880,9 +2045,196 @@
 
       } finally {
         submitButton.disabled = false;
-        submitButton.textContent = "Crear tarjeta";
+        submitButton.textContent = editingCardId !== null
+          ? "Guardar cambios"
+          : "Crear tarjeta";
       }
     }
+
+    async function deleteCard(card) {
+      const cardId = getCardId(card);
+      if (currentRole !== "administrativo" || !window.confirm(`¿Eliminar la tarjeta ${cardId}?`)) {
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API}/cards/${encodeURIComponent(cardId)}`, {
+          method: "DELETE"
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        showNotice(`La tarjeta ${cardId} se eliminó correctamente.`, "success");
+        await loadBoard();
+      } catch (error) {
+        showNotice(error.message, "error");
+      }
+    }
+
+    async function createBoard() {
+      if (currentRole !== "administrativo") return;
+      const title = window.prompt("Nombre del tablero:");
+      if (!title?.trim()) return;
+      const description = window.prompt("Descripción del tablero:", "") || "";
+      const id = `board-${Date.now()}`;
+
+      try {
+        const response = await fetch(`${API}/boards`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ id, title: title.trim(), description })
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        showNotice("El tablero se creó correctamente.", "success");
+        await loadBoard(id);
+      } catch (error) {
+        showNotice(error.message, "error");
+      }
+    }
+
+    async function updateBoard() {
+      if (currentRole !== "administrativo" || !boardData) return;
+      const title = window.prompt(
+        "Nombre del tablero:",
+        String(getValue(boardData, "title", "Title") ?? "")
+      );
+      if (!title?.trim()) return;
+      const description = window.prompt(
+        "Descripción del tablero:",
+        String(getValue(boardData, "description", "Description") ?? "")
+      );
+      if (description === null) return;
+
+      try {
+        const boardId = String(getValue(boardData, "id", "ID"));
+        const response = await fetch(`${API}/boards/${encodeURIComponent(boardId)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ title: title.trim(), description })
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        showNotice("El tablero se actualizó correctamente.", "success");
+        await loadBoard(boardId);
+      } catch (error) {
+        showNotice(error.message, "error");
+      }
+    }
+
+    async function removeBoard() {
+      if (currentRole !== "administrativo" || !boardData) return;
+      const boardId = String(getValue(boardData, "id", "ID"));
+      const title = String(getValue(boardData, "title", "Title") ?? boardId);
+      if (!window.confirm(`¿Eliminar el tablero "${title}" y todo su contenido?`)) return;
+
+      try {
+        const response = await fetch(`${API}/boards/${encodeURIComponent(boardId)}`, {
+          method: "DELETE"
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        showNotice("El tablero se eliminó correctamente.", "success");
+        await loadBoard("");
+      } catch (error) {
+        showNotice(error.message, "error");
+      }
+    }
+
+    async function createColumn() {
+      if (currentRole !== "administrativo" || !boardData) return;
+      const title = window.prompt("Nombre de la columna:");
+      if (!title?.trim()) return;
+      const rawLimit = window.prompt("Límite WIP (0 significa sin límite):", "0");
+      if (rawLimit === null) return;
+      const wipLimit = Number(rawLimit);
+      if (!Number.isInteger(wipLimit) || wipLimit < 0) {
+        showNotice("El límite WIP debe ser un entero igual o mayor que cero.", "error");
+        return;
+      }
+
+      const boardId = String(getValue(boardData, "id", "ID"));
+      const position = columnsData.reduce(
+        (highest, column) => Math.max(highest, getColumnPosition(column)),
+        -1
+      ) + 1;
+      const id = `col-${Date.now()}`;
+
+      try {
+        const response = await fetch(
+          `${API}/boards/${encodeURIComponent(boardId)}/columns`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({ id, title: title.trim(), wip_limit: wipLimit, position })
+          }
+        );
+        if (!response.ok) throw new Error(await readError(response));
+        showNotice("La columna se creó correctamente.", "success");
+        await loadBoard(boardId);
+      } catch (error) {
+        showNotice(error.message, "error");
+      }
+    }
+
+    async function updateColumn(column) {
+      if (currentRole !== "administrativo") return;
+      const title = window.prompt("Nombre de la columna:", getColumnTitle(column));
+      if (!title?.trim()) return;
+      const rawPosition = window.prompt(
+        "Posición de la columna (empezando desde cero):",
+        String(getColumnPosition(column))
+      );
+      if (rawPosition === null) return;
+      const position = Number(rawPosition);
+      if (!Number.isInteger(position) || position < 0) {
+        showNotice("La posición debe ser un entero igual o mayor que cero.", "error");
+        return;
+      }
+      const rawLimit = window.prompt(
+        "Límite WIP (0 significa sin límite):",
+        String(getWipLimit(column))
+      );
+      if (rawLimit === null) return;
+      const wipLimit = Number(rawLimit);
+      if (!Number.isInteger(wipLimit) || wipLimit < 0) {
+        showNotice("El límite WIP debe ser un entero igual o mayor que cero.", "error");
+        return;
+      }
+
+      const columnId = getColumnId(column);
+      try {
+        const response = await fetch(`${API}/columns/${encodeURIComponent(columnId)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({
+            title: title.trim(),
+            wip_limit: wipLimit,
+            position
+          })
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        showNotice("La columna se actualizó correctamente.", "success");
+        await loadBoard();
+      } catch (error) {
+        showNotice(error.message, "error");
+      }
+    }
+
+    async function deleteColumn(column) {
+      if (currentRole !== "administrativo") return;
+      const title = getColumnTitle(column);
+      if (!window.confirm(`¿Eliminar la columna "${title}"? Debe estar vacía.`)) return;
+
+      try {
+        const response = await fetch(
+          `${API}/columns/${encodeURIComponent(getColumnId(column))}`,
+          { method: "DELETE" }
+        );
+        if (!response.ok) throw new Error(await readError(response));
+        showNotice("La columna se eliminó correctamente.", "success");
+        await loadBoard();
+      } catch (error) {
+        showNotice(error.message, "error");
+      }
+    }
+
+    const editColumn = updateColumn;
 
     $("loginForm").addEventListener("submit", login);
     $("logoutButton").addEventListener("click", logout);
@@ -1897,6 +2249,14 @@
     });
 
     $("searchInput").addEventListener("input", renderBoard);
+    $("boardSelect").addEventListener("change", () => {
+      clearNotice();
+      loadBoard($("boardSelect").value);
+    });
+    $("newBoardButton").addEventListener("click", createBoard);
+    $("editBoardButton").addEventListener("click", updateBoard);
+    $("deleteBoardButton").addEventListener("click", removeBoard);
+    $("newColumnButton").addEventListener("click", createColumn);
 
     $("cardDialog").addEventListener("click", (event) => {
       if (event.target === $("cardDialog")) {

@@ -1,20 +1,35 @@
-version: '3.8'
-
 services:
   db:
     image: mysql:8.0
     container_name: kanban_mysql
-    restart: always
+    restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
-      MYSQL_DATABASE: kanban_db
-      MYSQL_USER: kanban_user
-      MYSQL_PASSWORD: kanban_password
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${DB_NAME:-kanban_db}
+      MYSQL_USER: ${DB_USER:-kanban_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-kanban_password}
     ports:
-      - "3306:3306"
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./migrations/0001_init_schema.up.sql:/docker-entrypoint-initdb.d/0001_init_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    container_name: kanban_api
+    restart: unless-stopped
+    environment:
+      DB_DSN: "${DB_USER:-kanban_user}:${DB_PASSWORD:-kanban_password}@tcp(db:3306)/${DB_NAME:-kanban_db}?parseTime=true"
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   mysql_data:

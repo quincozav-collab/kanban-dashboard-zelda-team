@@ -1,0 +1,5 @@
+ALTER TABLE cards
+    ADD COLUMN started_at TIMESTAMP NULL;
+
+ALTER TABLE cards
+    ADD COLUMN completed_at TIMESTAMP NULL;

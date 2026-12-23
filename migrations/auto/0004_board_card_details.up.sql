@@ -1,0 +1,5 @@
+ALTER TABLE boards
+    ADD COLUMN description TEXT NULL;
+
+ALTER TABLE cards
+    ADD COLUMN position INT NOT NULL DEFAULT 0;

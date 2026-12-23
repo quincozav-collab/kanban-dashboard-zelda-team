@@ -12,7 +12,7 @@ El sistema se construye bajo principios de **Domain-Driven Design (DDD)** y meto
 | ----- | ----- | ----- | 
 | **Backend / API** | **Go (`net/http`)** | API REST nativa y servidor de archivos estáticos sin dependencias pesadas | 
 | **Base de datos** | **MySQL 8** | Persistencia relacional de tableros, columnas, tarjetas y marcas de tiempo | 
-| **Contenedores** | **Docker & Docker Compose** | Aislamiento y despliegue reproducible del motor de base de datos (`kanban_mysql`) | 
+| **Contenedores** | **Docker & Docker Compose** | Despliegue reproducible de MySQL 8 y la API Go |
 | **Frontend** | **HTML5 + CSS3 + JavaScript (ES6)** | Interfaz web reactiva conectada vía `fetch` y servida desde el mismo servidor Go | 
 | **Arquitectura** | **Domain-Driven Design (DDD)** | Separación limpia entre dominio, aplicación e infraestructura | 
 
@@ -48,7 +48,7 @@ kanban-dashboard-zelda-team/
 
 * **Infraestructura (`internal/infrastructure/`):** Implementa el acceso a datos en MySQL 8 (`MySQLBoardRepository`) y expone los endpoints HTTP (`BoardHandler`).
 
-* **Presentación (`frontend/index.html`):** Renderiza las columnas del flujo, los indicadores visuales de saturación WIP, las métricas promedio y los controles para crear y mover tarjetas.
+* **Presentación (`frontend/index.html`):** Renderiza las columnas del flujo, WIP y métricas; permite administrar tableros, columnas y tarjetas desde la interfaz.
 
 ## Flujo Kanban y límites WIP
 
@@ -66,56 +66,50 @@ El tablero modela el ciclo de vida del trabajo con límites explícitos de **Tra
 
 ### 1. Levantar la base de datos MySQL 8 en Docker
 
-Desde la raíz del proyecto, inicia el contenedor de base de datos:
+Desde la raíz del proyecto, copia `.env.example` a `.env` si quieres personalizar
+las credenciales y puertos. Después inicia la base de datos y la API con un solo
+comando:
 
 ```
-docker-compose up -d
-
-```
-
-En una instalación nueva, Docker aplica automáticamente el esquema y crea el tablero
-inicial con sus cinco columnas. Si ya existe el volumen `mysql_data`, MySQL no vuelve
-a ejecutar los scripts de inicialización. Para vaciar las tarjetas y reemplazar las
-columnas del tablero actual una vez, ejecuta desde PowerShell:
-
-```
-$OutputEncoding = [System.Text.UTF8Encoding]::new()
-Get-Content -Raw -Encoding UTF8 .\migrations\0002_replace_board_workflow.up.sql | docker exec -i kanban_mysql mysql --default-character-set=utf8mb4 -ukanban_user -pkanban_password kanban_db
+docker compose up -d --build
 
 ```
 
-Verifica que el contenedor `kanban_mysql` esté activo:
+En una instalación nueva, MySQL crea el esquema inicial y la API aplica
+automáticamente las migraciones pendientes al arrancar. El volumen `mysql_data`
+se conserva entre reinicios; las migraciones no borran las tarjetas existentes.
+El script histórico `0002_replace_board_workflow.up.sql` no se ejecuta al iniciar:
+borra tarjetas y solo debe usarse deliberadamente para reemplazar el flujo.
+Puedes verificar ambos servicios con:
 
 ```
-docker ps
+docker compose ps
 
 ```
 
 *(Opcional)* Si deseas conectarte directamente a la consola de MySQL para inspeccionar las tablas:
 
 ```
-docker exec -it kanban_mysql mysql -u kanban_user -pkanban_password kanban_db
+docker compose exec db mysql -u kanban_user -pkanban_password kanban_db
 
 ```
 
-### 2. Iniciar el servidor backend y el frontend en Go
+### 2. Abrir el Dashboard
 
-Ejecuta la aplicación desde la carpeta raíz del repositorio:
-
-```
-go run cmd/api/main.go
+La API sirve también el frontend. Abre:
 
 ```
+http://localhost:8080/
+```
 
-Verás en consola la confirmación de conexión a MySQL 8 y el servidor escuchando en el puerto `8080`.
+Si cambias `API_PORT` en `.env`, usa ese puerto en la dirección.
 
-### 3. Abrir el Dashboard en el navegador
+Para ejecutar solo la API fuera de Docker, configura `DB_DSN` antes de iniciar Go:
 
-Ingresa a:
-
-* **Interfaz Web (Dashboard Kanban):** `http://localhost:8080/`
-
-* **API REST Base:** `http://localhost:8080`
+```powershell
+$env:DB_DSN = "kanban_user:kanban_password@tcp(127.0.0.1:3306)/kanban_db?parseTime=true"
+go run ./cmd/api
+```
 
 ## Acceso de demostración
 
@@ -133,14 +127,20 @@ endpoints de la API y no debe usarse como mecanismo de seguridad en producción.
 
 | Método | Ruta | Descripción | Respuesta esperada | 
 | ----- | ----- | ----- | ----- | 
-| `GET` | `/boards` | Obtiene los tableros y columnas configuradas | `200 OK` (JSON) | 
-| `POST` | `/boards` | Crea un nuevo tablero en el sistema | `201 Created` | 
-| `GET` | `/cards` | Lista todas las tarjetas registradas en el tablero | `200 OK` (JSON) | 
-| `POST` | `/cards` | Crea una nueva tarjeta validando el límite WIP de la columna destino | `201 Created` / `409 Conflict` | 
-| `PATCH` | `/cards/move` | Mueve una tarjeta a otra columna, valida WIP y registra `started_at` / `completed_at` | `200 OK` / `409 Conflict` | 
-| `GET` | `/metrics` | Devuelve tarjetas completadas, Lead Time promedio, Cycle Time promedio y conteo por columna | `200 OK` (JSON) | 
+| `GET` | `/boards` | Lista los tableros disponibles | `200 OK` (JSON) |
+| `POST` | `/boards` | Crea un tablero (`id`, `title`, `description`) | `201 Created` |
+| `GET` | `/boards/{id}` | Obtiene un tablero con columnas y tarjetas anidadas | `200 OK` (JSON) |
+| `PUT` / `DELETE` | `/boards/{id}` | Edita o elimina un tablero | `200 OK` / `204 No Content` |
+| `POST` | `/boards/{id}/columns` | Crea una columna con nombre, posición y límite WIP | `201 Created` |
+| `PUT` / `DELETE` | `/columns/{id}` | Edita o elimina una columna vacía | `200 OK` / `204 No Content` |
+| `POST` | `/columns/{id}/cards` | Crea una tarjeta en la columna indicada | `201 Created` / `409 Conflict` |
+| `POST` | `/cards` | Crea una tarjeta usando `column_id` en el cuerpo | `201 Created` / `409 Conflict` |
+| `GET` | `/cards` | Lista las tarjetas del sistema (ruta compatible) | `200 OK` (JSON) |
+| `PUT` / `DELETE` | `/cards/{id}` | Edita o elimina una tarjeta | `200 OK` / `204 No Content` |
+| `POST` | `/cards/{id}/move` | Mueve una tarjeta y valida el límite WIP | `200 OK` / `409 Conflict` |
+| `GET` | `/boards/{id}/metrics` | Devuelve WIP, conteo por columna, tarjetas completadas y tiempos promedio | `200 OK` (JSON) |
 
-### Ejemplo de respuesta de `GET /metrics`
+### Ejemplo de respuesta de `GET /boards/{id}/metrics`
 
 ```
 {
@@ -150,6 +150,10 @@ endpoints de la API y no debe usarse como mecanismo de seguridad en producción.
   "cards_by_column": {
     "col-1": 3,
     "col-3": 1
+  },
+  "wip_by_column": {
+    "col-1": { "current": 3, "limit": 0 },
+    "col-3": { "current": 1, "limit": 2 }
   }
 }
 

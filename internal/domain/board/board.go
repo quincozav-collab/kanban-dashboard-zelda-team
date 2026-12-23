@@ -1,13 +1,25 @@
 package board
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
-var ErrColumnNotFound = errors.New("column not found")
+var (
+	ErrBoardNotFound    = errors.New("board not found")
+	ErrColumnNotFound   = errors.New("column not found")
+	ErrColumnNotEmpty   = errors.New("column contains cards")
+	ErrCardNotFound     = errors.New("card not found")
+	ErrWipLimitExceeded = errors.New("WIP limit exceeded for this column")
+	ErrDifferentBoard   = errors.New("card and column belong to different boards")
+)
 
 type Board struct {
-	ID      string
-	Title   string
-	Columns []Column
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"created_at"`
+	Columns     []Column  `json:"columns"`
 }
 
 // MoveCard valida y actualiza los contadores de las columnas
