@@ -56,11 +56,17 @@ El tablero modela el ciclo de vida del trabajo con límites explícitos de **Tra
 
 | Columna ID | Etapa del flujo | Límite WIP | Propósito | 
 | ----- | ----- | ----- | ----- | 
-| `col-1` | **Planeación** | Sin límite | Preparación y organización del trabajo |
-| `col-2` | **Cotización** | Sin límite | Estimación de costos y recursos |
-| `col-3` | **Confirmación** | Sin límite | Aprobación de la propuesta |
-| `col-4` | **Producción** | Sin límite | Ejecución del trabajo |
-| `col-5` | **Terminación** | Sin límite | Entrega y cierre |
+| `col-1` | **Planeación** | 5 | Preparación y organización del trabajo |
+| `col-2` | **Cotización** | 5 | Estimación de costos y recursos |
+| `col-3` | **Confirmación** | 5 | Aprobación de la propuesta |
+| `col-4` | **Producción** | 5 | Ejecución del trabajo |
+| `col-5` | **Terminación** | 5 | Entrega y cierre |
+
+En una instalación nueva, la API configura el tablero inicial con límite WIP de 5
+y crea 25 tarjetas de demostración con información ficticia sobre maquinaria para
+fabricar cilindros de gas. La migración solo agrega esos ejemplos cuando el tablero
+inicial no tiene tarjetas; no borra ni reemplaza datos existentes. Los tiempos de
+las tarjetas completadas son datos sintéticos para ilustrar las métricas.
 
 ## Cómo ejecutar el proyecto
 
@@ -78,6 +84,8 @@ docker compose up -d --build
 En una instalación nueva, MySQL crea el esquema inicial y la API aplica
 automáticamente las migraciones pendientes al arrancar. El volumen `mysql_data`
 se conserva entre reinicios; las migraciones no borran las tarjetas existentes.
+En un volumen nuevo, el tablero de demostración se carga automáticamente; los
+tableros adicionales se pueden crear desde la aplicación.
 El script histórico `0002_replace_board_workflow.up.sql` no se ejecuta al iniciar:
 borra tarjetas y solo debe usarse deliberadamente para reemplazar el flujo.
 Puedes verificar ambos servicios con:
